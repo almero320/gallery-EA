@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 
 type CellType = "empty" | "trace" | "blocked" | "padA" | "padB" | "locked";
 type GameStatus = "playing" | "won" | "lost" | "idle";
+type GameScreen = "menu" | "settings" | "leaderboard" | "game";
 
 type LeaderboardEntry = {
   username: string;
@@ -21,6 +22,16 @@ type SavedGame = {
   streak: number;
   bestStreak: number;
   wrongTraces: number;
+};
+
+type PCBFixerProps = {
+  onClose: () => void;
+  onMinimize: () => void;
+  onMaximize: () => void;
+  isActive: boolean;
+  setActive: () => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
 };
 
 const GRID_COLS = 10;
@@ -320,18 +331,15 @@ export function PCBFixer({
   onMaximize,
   isActive,
   setActive,
-}: {
-  onClose: () => void;
-  onMinimize: () => void;
-  onMaximize: () => void;
-  isActive: boolean;
-  setActive: () => void;
-}) {
+  darkMode,
+  onToggleDarkMode,
+}: PCBFixerProps) {
   const [savedGame] = useState(loadSavedGame);
   const [playerName, setPlayerName] = useState(savedGame.username || "");
   const [nameError, setNameError] = useState("");
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardError, setLeaderboardError] = useState("");
+  const [gameScreen, setGameScreen] = useState<GameScreen>("menu");
   const [grid, setGrid] = useState<CellType[][]>(savedGame.grid || []);
   const [padA, setPadA] = useState<[number, number]>(savedGame.padA || [0, 0]);
   const [padB, setPadB] = useState<[number, number]>(savedGame.padB || [9, 7]);
@@ -487,15 +495,19 @@ export function PCBFixer({
   const startGame = () => {
     if (!playerName.trim()) {
       setNameError("Enter a username before playing.");
+      setGameScreen("settings");
       return;
     }
     setPlayerName(playerName.trim());
     setNameError("");
-    initBoard();
+    if (gameState !== "playing" || grid.length === 0 || timeLeft <= 0) {
+      initBoard();
+    }
+    setGameScreen("game");
   };
 
   useEffect(() => {
-    if (gameState === "playing" && timeLeft > 0) {
+    if (gameScreen === "game" && gameState === "playing" && timeLeft > 0) {
       timerRef.current = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
@@ -508,7 +520,7 @@ export function PCBFixer({
       }, 1000);
     }
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [gameState, timeLeft]);
+  }, [gameScreen, gameState, timeLeft]);
 
   useEffect(() => {
     if (flickerPhase) {
@@ -527,7 +539,7 @@ export function PCBFixer({
   }, [flickerPhase]);
 
   useEffect(() => {
-    if (gameState === "playing" && grid.length > 0) {
+    if (gameScreen === "game" && gameState === "playing" && grid.length > 0) {
       if (isConnected(grid, padA, padB)) {
         setGameState("won");
         if (timerRef.current) clearInterval(timerRef.current);
@@ -577,6 +589,7 @@ export function PCBFixer({
     wrongTraces,
     playerName,
     submitLeaderboardScore,
+    gameScreen,
   ]);
 
   // 🔥 PERBAIKAN UTAMA: Menggunakan document.elementFromPoint untuk akurasi posisi pixel-perfect
@@ -709,6 +722,20 @@ export function PCBFixer({
     setDragPath([]);
     setTouchFeedback((prev) => ({ ...prev, show: false }));
   }, []);
+
+  const pauseGame = () => {
+    if (isDraggingRef.current) {
+      setGrid((prev) =>
+        prev.map((row) => row.map((cell) => (cell === "trace" ? "empty" : cell))),
+      );
+      setIsDragging(false);
+      isDraggingRef.current = false;
+      dragPathRef.current = [];
+      setDragPath([]);
+      setTouchFeedback((prev) => ({ ...prev, show: false }));
+    }
+    setGameScreen("menu");
+  };
 
   const gameStateRef = useRef(gameState);
   useEffect(() => { gameStateRef.current = gameState; }, [gameState]);
@@ -915,37 +942,128 @@ export function PCBFixer({
         </div>
       </div>
 
-      {/* Game Area */}
-      <div ref={gameAreaRef} className="flex-1 p-2 sm:p-3 bg-[#001100] flex flex-col items-center justify-start overflow-y-auto">
-        <div className="w-full max-w-[420px] mb-2 shrink-0">
-          <label
-            htmlFor="pcb-player-name"
-            className="block text-[10px] text-[#FFD700] font-bold mb-1"
-          >
-            PLAYER NAME
-          </label>
-          <input
-            id="pcb-player-name"
-            type="text"
-            value={playerName}
-            maxLength={24}
-            onChange={(event) => {
-              setPlayerName(event.target.value);
-              setNameError("");
-            }}
-            disabled={gameState === "playing"}
-            placeholder="Enter your username"
-            className="w-full px-2 py-1 bg-[#001100] text-white text-xs border border-[#FF00FF] placeholder:text-gray-500 disabled:opacity-70"
-            aria-required="true"
-            aria-describedby={nameError ? "pcb-player-name-error" : undefined}
-          />
-          {nameError && (
-            <p id="pcb-player-name-error" role="alert" className="text-[10px] text-[#FF6666] mt-1">
-              {nameError}
-            </p>
-          )}
-        </div>
+      {gameScreen !== "game" ? (
+        <div className="window-scroll flex-1 min-h-0 overflow-y-auto bg-[#001100] p-4 sm:p-6 text-white">
+          <div className="mx-auto flex min-h-full w-full max-w-[420px] flex-col justify-center gap-4">
+            {gameScreen === "menu" && (
+              <section className="space-y-3 text-center" aria-label="PCB-Fixer menu">
+                <h2 className="text-[#32CD32] text-xl leading-relaxed">PCB-FIXER</h2>
+                <p className="text-[#FFD700] text-[10px]">
+                  {playerName ? `PLAYER: ${playerName}` : "Set a username in Settings before playing."}
+                </p>
+                {gameState === "playing" && (
+                  <p className="text-[#00ffff] text-[10px]">
+                    GAME PAUSED · LEVEL {level} · SCORE {score}
+                  </p>
+                )}
+                <button type="button" onClick={startGame} className="nes-btn is-primary w-full text-xs">
+                  {gameState === "playing" ? "CONTINUE" : gameState === "idle" ? "PLAY" : "PLAY AGAIN"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGameScreen("settings")}
+                  className="nes-btn w-full text-xs"
+                >
+                  SETTINGS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGameScreen("leaderboard");
+                    void loadLeaderboard();
+                  }}
+                  className="nes-btn is-warning w-full text-xs"
+                >
+                  LEADERBOARD
+                </button>
+              </section>
+            )}
 
+            {gameScreen === "settings" && (
+              <section className="space-y-4" aria-label="PCB-Fixer settings">
+                <h2 className="text-center text-[#FFD700] text-sm">SETTINGS</h2>
+                <div>
+                  <label htmlFor="pcb-player-name" className="mb-2 block text-[10px] text-[#FFD700]">
+                    USERNAME
+                  </label>
+                  <input
+                    id="pcb-player-name"
+                    type="text"
+                    value={playerName}
+                    maxLength={24}
+                    onChange={(event) => {
+                      setPlayerName(event.target.value);
+                      setNameError("");
+                    }}
+                    disabled={gameState === "playing"}
+                    placeholder="Enter your username"
+                    className="w-full border border-[#FF00FF] bg-[#001100] px-3 py-2 text-xs text-white placeholder:text-gray-500 disabled:opacity-70"
+                    aria-required="true"
+                    aria-describedby={nameError ? "pcb-player-name-error" : undefined}
+                  />
+                  {nameError && (
+                    <p id="pcb-player-name-error" role="alert" className="mt-2 text-[10px] text-[#FF6666]">
+                      {nameError}
+                    </p>
+                  )}
+                  {gameState === "playing" && (
+                    <p className="mt-2 text-[9px] text-gray-400">
+                      Finish or restart the current game before changing username.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleDarkMode}
+                  aria-pressed={darkMode}
+                  className="nes-btn w-full text-xs"
+                >
+                  {darkMode ? "☀️ NIGHT MODE: ON" : "🌙 NIGHT MODE: OFF"}
+                </button>
+                <button type="button" onClick={startGame} className="nes-btn is-success w-full text-xs">
+                  {gameState === "playing" ? "CONTINUE GAME" : "SAVE & PLAY"}
+                </button>
+                <button type="button" onClick={() => setGameScreen("menu")} className="nes-btn is-primary w-full text-xs">
+                  BACK TO MENU
+                </button>
+              </section>
+            )}
+
+            {gameScreen === "leaderboard" && (
+              <section className="space-y-3" aria-label="Global leaderboard">
+                <h2 className="text-center text-[#FFD700] text-sm">GLOBAL LEADERBOARD</h2>
+                {leaderboardError && (
+                  <p role="status" className="text-center text-[10px] text-[#FF6666]">
+                    {leaderboardError}
+                  </p>
+                )}
+                {leaderboard.length > 0 ? (
+                  <ol className="space-y-2 border border-[#32CD32]/40 bg-black/40 p-3 text-[10px]">
+                    {leaderboard.map((entry, index) => (
+                      <li key={entry.username} className="flex justify-between gap-3">
+                        <span className="truncate">{index + 1}. {entry.username}</span>
+                        <span className="shrink-0 text-[#00ffff]">{entry.score}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="py-4 text-center text-[10px] text-gray-400">
+                    {leaderboardError ? "Leaderboard could not be loaded." : "No scores submitted yet."}
+                  </p>
+                )}
+                <button type="button" onClick={() => void loadLeaderboard()} className="nes-btn w-full text-xs">
+                  REFRESH
+                </button>
+                <button type="button" onClick={() => setGameScreen("menu")} className="nes-btn is-primary w-full text-xs">
+                  BACK TO MENU
+                </button>
+              </section>
+            )}
+          </div>
+        </div>
+      ) : (
+      /* Game Area */
+      <div ref={gameAreaRef} className="window-scroll flex-1 min-h-0 p-2 sm:p-3 bg-[#001100] flex flex-col items-center justify-start overflow-y-auto">
         {/* Stats */}
         <div className="w-full max-w-[420px] flex items-center justify-between text-[10px] sm:text-xs mb-1 shrink-0">
           <div className="flex items-center gap-2">
@@ -958,29 +1076,6 @@ export function PCBFixer({
             <span className="text-[#FF0040] font-mono">✗ {wrongTraces}</span>
           </div>
         </div>
-
-        <details className="w-full max-w-[420px] mb-2 shrink-0 text-[10px] text-[#FFD700]">
-          <summary className="cursor-pointer">GLOBAL LEADERBOARD · LIVE (10s)</summary>
-          {leaderboardError && (
-            <p role="status" className="mt-1 text-[#FF6666]">
-              {leaderboardError}
-            </p>
-          )}
-          {leaderboard.length > 0 ? (
-            <ol className="mt-1 space-y-0.5 border border-[#32CD32]/40 bg-black/40 p-2">
-              {leaderboard.slice(0, 5).map((entry, index) => (
-                <li key={entry.username} className="flex justify-between gap-2">
-                  <span className="truncate">
-                    {index + 1}. {entry.username}
-                  </span>
-                  <span className="text-[#00ffff]">{entry.score}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="mt-1 text-gray-400">No scores submitted yet.</p>
-          )}
-        </details>
 
         <div className="w-full max-w-[420px] flex items-center justify-between text-[10px] mb-1 shrink-0">
           <span className="text-[#FFD700]">SCORE: {score}</span>
@@ -1053,6 +1148,13 @@ export function PCBFixer({
 
         {/* Controls */}
         <div className="mt-2 flex gap-2 flex-wrap justify-center shrink-0">
+          <button
+            type="button"
+            onClick={pauseGame}
+            className="nes-btn text-[10px] sm:text-xs px-3 py-1"
+          >
+            MENU / PAUSE
+          </button>
           {gameState === "idle" || gameState === "won" || gameState === "lost" ? (
             <button
               onClick={gameState === "idle" ? startGame : () => initBoard()}
@@ -1075,9 +1177,10 @@ export function PCBFixer({
           </div>
         )}
       </div>
+      )}
 
       {/* Level Up Flash */}
-      {showLevelUp && (
+      {gameScreen === "game" && showLevelUp && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[200]">
           <div className="text-center">
             <div className="text-4xl mb-2 animate-pulse">⚡</div>
@@ -1089,7 +1192,7 @@ export function PCBFixer({
       )}
 
       {/* Win Dialog */}
-      {gameState === "won" && !flickerPhase && !showLevelUp && (
+      {gameScreen === "game" && gameState === "won" && !flickerPhase && !showLevelUp && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[200] p-4">
           <div className="nes-container is-rounded is-dark !bg-[#002200] !border-[#32CD32] max-w-xs w-full text-center p-4">
             <div className="text-3xl mb-1">⚡</div>
@@ -1109,7 +1212,7 @@ export function PCBFixer({
       )}
 
       {/* Fail Dialog */}
-      {gameState === "lost" && (
+      {gameScreen === "game" && gameState === "lost" && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[200] p-4">
           <div className="nes-container is-rounded is-dark !bg-[#220000] !border-[#FF0040] max-w-xs w-full text-center p-4">
             <div className="text-3xl mb-1">💥</div>
