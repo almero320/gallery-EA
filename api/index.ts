@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { v2 as cloudinary } from "cloudinary";
+import { Pool } from "pg";
 
 const app = express();
 
@@ -23,6 +24,42 @@ cloudinary.config({
   secure: true,
 });
 
+const leaderboardPool = process.env.SUPABASE_DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.SUPABASE_DATABASE_URL,
+      ssl: { rejectUnauthorized: true },
+      max: 1,
+      idleTimeoutMillis: 10000,
+    })
+  : null;
+
+let leaderboardSchemaPromise: Promise<void> | null = null;
+
+async function ensureLeaderboardTable() {
+  if (!leaderboardPool) {
+    throw new Error("Supabase database is not configured.");
+  }
+
+  if (!leaderboardSchemaPromise) {
+    leaderboardSchemaPromise = leaderboardPool
+      .query(`
+        CREATE TABLE IF NOT EXISTS pcbfixer_leaderboard (
+          username_key text PRIMARY KEY,
+          username varchar(24) NOT NULL,
+          score integer NOT NULL CHECK (score >= 0),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `)
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        leaderboardSchemaPromise = null;
+        throw error;
+      });
+  }
+
+  await leaderboardSchemaPromise;
+}
+
 async function getAllResources(resourceType: "image" | "video") {
   const resources: any[] = [];
   let nextCursor: string | undefined;
@@ -43,6 +80,103 @@ async function getAllResources(resourceType: "image" | "video") {
 
   return resources;
 }
+
+app.get("/api/game/leaderboard", async (_req, res) => {
+  if (!leaderboardPool) {
+    return res.status(503).json({
+      success: false,
+      error: "Global leaderboard database is not configured.",
+    });
+  }
+
+  try {
+    await ensureLeaderboardTable();
+    const result = await leaderboardPool.query(
+      `SELECT username, score
+       FROM pcbfixer_leaderboard
+       ORDER BY score DESC, updated_at ASC
+       LIMIT 10`,
+    );
+    return res.json({
+      success: true,
+      data: result.rows.map((row) => ({
+        username: row.username,
+        score: Number(row.score),
+      })),
+    });
+  } catch (error) {
+    console.error("Failed to load PCB-Fixer leaderboard:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Unable to load the global leaderboard.",
+    });
+  }
+});
+
+app.post("/api/game/leaderboard", async (req, res) => {
+  if (!leaderboardPool) {
+    return res.status(503).json({
+      success: false,
+      error: "Global leaderboard database is not configured.",
+    });
+  }
+
+  const body = req.body as {
+    username?: unknown;
+    score?: unknown;
+  } | undefined;
+  const { username, score } = body || {};
+  const normalizedUsername =
+    typeof username === "string" ? username.trim() : "";
+
+  if (
+    !normalizedUsername ||
+    normalizedUsername.length > 24 ||
+    typeof score !== "number" ||
+    !Number.isSafeInteger(score) ||
+    score < 0 ||
+    score > 2147483647
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "A username (1-24 characters) and a valid non-negative score are required.",
+    });
+  }
+
+  try {
+    await ensureLeaderboardTable();
+    const result = await leaderboardPool.query(
+      `INSERT INTO pcbfixer_leaderboard (username_key, username, score)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (username_key) DO UPDATE
+       SET username = CASE
+             WHEN EXCLUDED.score > pcbfixer_leaderboard.score THEN EXCLUDED.username
+             ELSE pcbfixer_leaderboard.username
+           END,
+           score = GREATEST(pcbfixer_leaderboard.score, EXCLUDED.score),
+           updated_at = CASE
+             WHEN EXCLUDED.score > pcbfixer_leaderboard.score THEN now()
+             ELSE pcbfixer_leaderboard.updated_at
+           END
+       RETURNING username, score`,
+      [normalizedUsername.toLowerCase(), normalizedUsername, score],
+    );
+
+    return res.json({
+      success: true,
+      data: {
+        username: result.rows[0].username,
+        score: Number(result.rows[0].score),
+      },
+    });
+  } catch (error) {
+    console.error("Failed to save PCB-Fixer score:", error);
+    return res.status(500).json({
+      success: false,
+      error: "Unable to save the score to the global leaderboard.",
+    });
+  }
+});
 
 // ─── GET ALL MEDIA (Images + Videos) ─────────────────────────────
 app.get("/api/media", async (req, res) => {
