@@ -33,7 +33,6 @@ const STORAGE_KEY = "fotokenanganXIEA";
 const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || "";
 const CLOUDINARY_UPLOAD_PRESET =
   import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || "";
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 async function convertImageToWebP(file: File): Promise<Blob> {
   const fileName = file.name.toLowerCase();
@@ -200,10 +199,6 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
         setFormError("Only image and video files can be selected.");
         return result;
       }
-      if (file.size > MAX_FILE_SIZE) {
-        setFormError("Each file must be 10 MB or smaller.");
-        return result;
-      }
       result.push({
         id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
         file,
@@ -254,9 +249,6 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
         });
         format = "webp";
       }
-      if (fileToUpload.size > MAX_FILE_SIZE) {
-        throw new Error("The processed file exceeds the 10 MB upload limit.");
-      }
       publicId = generatePublicId(uploader, itemCaption);
       const contextData = `uploader=${uploader}|title=${itemCaption}`;
       const response = await uploadWithProgress(
@@ -269,9 +261,6 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
       uploadUrl = response.secure_url;
       publicId = response.public_id || publicId;
     } else {
-      if (item.file.size > 5 * 1024 * 1024) {
-        throw new Error("Local storage supports files up to 5 MB.");
-      }
       uploadUrl = await readAsDataUrl(item.file);
     }
 
@@ -423,7 +412,7 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
               disabled={uploading}
             />
             <p className="text-[11px] text-gray-600 mt-1">
-              Maks. 10 MB per file. Gambar dan video dapat dipilih bersama.
+              Gambar dan video dapat dipilih bersama. Ukuran upload mengikuti akun Cloudinary.
             </p>
           </div>
 
