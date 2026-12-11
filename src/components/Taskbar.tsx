@@ -9,6 +9,8 @@ type TaskbarProps = {
   minimizedWindows: Set<WindowType>;
   restoreWindow: (win: WindowType) => void;
   setActiveWindow: (win: WindowType) => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
 };
 
 // Pixel art icons matching desktop shortcuts
@@ -25,7 +27,9 @@ export default function Taskbar({
   onShutdown,
   minimizedWindows,
   restoreWindow,
-  setActiveWindow
+  setActiveWindow,
+  darkMode,
+  onToggleDarkMode,
 }: TaskbarProps) {
 
   const windowsList = [
@@ -46,7 +50,7 @@ export default function Taskbar({
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 h-14 sm:h-16 bg-white/95 border-t-4 border-[#FF00FF] flex items-center px-2 sm:px-4 z-50 backdrop-blur-sm">
+    <div className={`taskbar fixed bottom-0 left-0 right-0 h-14 sm:h-16 border-t-4 border-[#FF00FF] flex items-center px-2 sm:px-4 z-50 backdrop-blur-sm ${darkMode ? "bg-[#171522]/95 text-white" : "bg-white/95"}`}>
 
       {/* Start Menu */}
       <StartMenu 
@@ -80,7 +84,16 @@ export default function Taskbar({
       </div>
 
       {/* System Tray */}
-      <div className="ml-auto flex items-center gap-2 sm:gap-6 text-xs sm:text-sm text-[#4B0082]">
+      <div className={`ml-auto flex items-center gap-2 sm:gap-6 text-xs sm:text-sm ${darkMode ? "text-white" : "text-[#4B0082]"}`}>
+        <button
+          type="button"
+          onClick={onToggleDarkMode}
+          aria-label={darkMode ? "Turn off night mode" : "Turn on night mode"}
+          aria-pressed={darkMode}
+          className="px-2 py-1 border border-[#FF00FF]/60 rounded hover:bg-[#FF00FF]/15"
+        >
+          {darkMode ? "☀️" : "🌙"}
+        </button>
         <div className="hidden sm:block">Magelang, Indonesia</div>
         <div className="font-mono text-xs">
           {new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
