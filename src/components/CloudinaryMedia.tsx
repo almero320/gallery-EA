@@ -23,22 +23,29 @@ const optimizeUrl = (url: string): string => {
 async function fetchMediaFromAPI(
   endpoint: string = "/api/media",
 ): Promise<MediaItem[]> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 45000);
+
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method: "GET",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`API error: ${response.status}`);
-    const data = await response.json();
-    if (!data.success) throw new Error(data.error || "API returned error");
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error || `Media API request failed (${response.status}).`);
+    }
+    if (!data?.success || !Array.isArray(data.data)) {
+      throw new Error(data?.error || "Media API returned an invalid response.");
+    }
 
     return data.data.map((item: any) => ({
       ...item,
       imageData: optimizeUrl(item.imageData || item.secure_url || ""),
     }));
-  } catch (error) {
-    console.error("Failed to fetch from API:", error);
-    return [];
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
 
@@ -289,37 +296,45 @@ export function CloudinaryMedia() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [apiConnected, setApiConnected] = useState(false);
   const lightboxZoom = usePinchZoom();
+  const loadInProgressRef = useRef(false);
 
   useEffect(() => {
     if (!selected) lightboxZoom.resetZoom();
   }, [selected]);
 
   const checkApiHealth = useCallback(async () => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch(`${API_BASE_URL}/api/health`, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
       });
       if (response.ok) {
         setApiConnected(true);
         return true;
       }
+      setApiConnected(false);
     } catch {
       setApiConnected(false);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
     return false;
   }, []);
 
   const loadAllMedia = useCallback(async () => {
+    if (loadInProgressRef.current) return;
+    loadInProgressRef.current = true;
     setIsLoading(true);
     setFetchError(null);
     try {
       const isApiUp = await checkApiHealth();
-      let apiItems: MediaItem[] = [];
-
-      if (isApiUp) {
-        apiItems = await fetchMediaFromAPI("/api/media");
+      if (!isApiUp) {
+        throw new Error(`Backend API offline at ${API_BASE_URL || window.location.origin}`);
       }
+      const apiItems = await fetchMediaFromAPI("/api/media");
 
       const seen = new Set<string>();
       const merged: MediaItem[] = [];
@@ -339,19 +354,17 @@ export function CloudinaryMedia() {
       });
 
       setMediaItems(merged);
-
-      if (merged.length === 0) {
-        setFetchError(
-          !isApiUp
-            ? `Backend API offline at ${API_BASE_URL}`
-            : "No media found.",
-        );
-      }
     } catch (error) {
       console.error(error);
-      setFetchError("Failed to load media.");
-      setMediaItems([]);
+      setFetchError(
+        error instanceof DOMException && error.name === "AbortError"
+          ? "Loading media timed out. Please try again."
+          : error instanceof Error
+            ? error.message
+            : "Failed to load media.",
+      );
     } finally {
+      loadInProgressRef.current = false;
       setIsLoading(false);
     }
   }, [checkApiHealth]);
@@ -555,13 +568,36 @@ export function CloudinaryMedia() {
       </div>
 
       {fetchError && (
-        <div className="mb-4 p-3 bg-yellow-100 border-2 border-yellow-500 rounded text-xs text-yellow-800">
-          ⚠️ {fetchError}
+        <div className="mb-4 p-3 bg-yellow-100 border-2 border-yellow-500 rounded text-xs text-yellow-800 flex flex-wrap items-center justify-between gap-2">
+          <span role="alert">⚠️ {fetchError}</span>
+          {mediaItems.length === 0 && (
+            <button
+              type="button"
+              onClick={loadAllMedia}
+              disabled={isLoading}
+              className="nes-btn is-warning text-xs"
+            >
+              {isLoading ? "LOADING..." : "TRY AGAIN"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {isLoading && mediaItems.length === 0 && (
+        <div role="status" className="py-12 text-center text-[#4B0082]">
+          <span className="inline-block animate-spin mr-2">⟳</span>
+          Loading memories from Cloudinary...
+        </div>
+      )}
+
+      {!isLoading && !fetchError && mediaItems.length === 0 && (
+        <div className="py-12 text-center text-[#4B0082]">
+          Belum ada foto atau video di galeri.
         </div>
       )}
 
       {/* Primary Grid Layout */}
-      {!isLoading || mediaItems.length > 0 ? (
+      {mediaItems.length > 0 ? (
         <div
           className={
             view === "grid"
