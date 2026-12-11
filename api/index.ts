@@ -30,10 +30,51 @@ const leaderboardPool = process.env.SUPABASE_DATABASE_URL
       ssl: { rejectUnauthorized: true },
       max: 1,
       idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 10000,
     })
   : null;
 
 let leaderboardSchemaPromise: Promise<void> | null = null;
+
+function getLeaderboardErrorMessage(
+  error: unknown,
+  operation: "load" | "save" = "load",
+) {
+  const code =
+    error && typeof error === "object" && "code" in error &&
+    typeof error.code === "string"
+      ? error.code
+      : "";
+
+  if (
+    error instanceof Error &&
+    /invalid.*(url|connection)|connection string/i.test(error.message)
+  ) {
+    return "The database connection string is invalid. Check for an un-replaced password placeholder and URL-encode special characters.";
+  }
+  if (code === "28P01" || code === "28000") {
+    return "Supabase rejected the database credentials. Verify the password and URL-encode special characters.";
+  }
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    return "The database host could not be resolved. Verify the Supabase connection host.";
+  }
+  if (
+    ["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"].includes(code)
+  ) {
+    return "Could not reach the database. For Vercel, use the Supabase pooler connection string and verify its port.";
+  }
+  if (
+    code.includes("CERT") ||
+    code.includes("SSL") ||
+    code.includes("TLS") ||
+    code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+  ) {
+    return "TLS verification failed for the database connection. Check the Supabase connection string.";
+  }
+  return operation === "load"
+    ? "Unable to load the global leaderboard."
+    : "Unable to save the score to the global leaderboard.";
+}
 
 async function ensureLeaderboardTable() {
   if (!leaderboardPool) {
@@ -108,7 +149,7 @@ app.get("/api/game/leaderboard", async (_req, res) => {
     console.error("Failed to load PCB-Fixer leaderboard:", error);
     return res.status(500).json({
       success: false,
-      error: "Unable to load the global leaderboard.",
+      error: getLeaderboardErrorMessage(error),
     });
   }
 });
@@ -173,7 +214,7 @@ app.post("/api/game/leaderboard", async (req, res) => {
     console.error("Failed to save PCB-Fixer score:", error);
     return res.status(500).json({
       success: false,
-      error: "Unable to save the score to the global leaderboard.",
+      error: getLeaderboardErrorMessage(error, "save"),
     });
   }
 });
