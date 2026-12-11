@@ -24,27 +24,56 @@ cloudinary.config({
   secure: true,
 });
 
+async function getAllResources(resourceType: "image" | "video") {
+  const resources: any[] = [];
+  let nextCursor: string | undefined;
+
+  do {
+    const result = await cloudinary.api.resources({
+      type: "upload",
+      resource_type: resourceType,
+      max_results: 500,
+      tags: true,
+      context: true,
+      ...(nextCursor ? { next_cursor: nextCursor } : {}),
+    });
+
+    resources.push(...result.resources);
+    nextCursor = result.next_cursor || undefined;
+  } while (nextCursor);
+
+  return resources;
+}
+
+async function getAllResourcesByTag(tag: string, resourceType: "image" | "video") {
+  const resources: any[] = [];
+  let nextCursor: string | undefined;
+
+  do {
+    const result = await cloudinary.api.resources_by_tag(tag, {
+      resource_type: resourceType,
+      max_results: 500,
+      tags: true,
+      context: true,
+      ...(nextCursor ? { next_cursor: nextCursor } : {}),
+    });
+
+    resources.push(...result.resources);
+    nextCursor = result.next_cursor || undefined;
+  } while (nextCursor);
+
+  return resources;
+}
+
 // ─── GET ALL MEDIA (Images + Videos) ─────────────────────────────
 app.get("/api/media", async (req, res) => {
   try {
     const [imageResult, videoResult] = await Promise.all([
-      cloudinary.api.resources({
-        type: "upload",
-        resource_type: "image",
-        max_results: 100,
-        tags: true,
-        context: true,
-      }),
-      cloudinary.api.resources({
-        type: "upload",
-        resource_type: "video",
-        max_results: 100,
-        tags: true,
-        context: true,
-      }),
+      getAllResources("image"),
+      getAllResources("video"),
     ]);
 
-    const images = imageResult.resources.map((res: any) => ({
+    const images = imageResult.map((res: any) => ({
       id: `img-${res.public_id}-${res.version}`,
       publicId: res.public_id,
       type: "image" as const,
@@ -66,7 +95,7 @@ app.get("/api/media", async (req, res) => {
       tags: res.tags || [],
     }));
 
-    const videos = videoResult.resources.map((res: any) => ({
+    const videos = videoResult.map((res: any) => ({
       id: `vid-${res.public_id}-${res.version}`,
       publicId: res.public_id,
       type: "video" as const,
@@ -114,22 +143,12 @@ app.get("/api/media", async (req, res) => {
 app.get("/api/media/tag/:tag", async (req, res) => {
   try {
     const { tag } = req.params;
+    const [imageResources, videoResources] = await Promise.all([
+      getAllResourcesByTag(tag, "image"),
+      getAllResourcesByTag(tag, "video"),
+    ]);
 
-    const result = await cloudinary.api.resources_by_tag(tag, {
-      resource_type: "image",
-      max_results: 100,
-      tags: true,
-      context: true,
-    });
-
-    const videoResult = await cloudinary.api.resources_by_tag(tag, {
-      resource_type: "video",
-      max_results: 100,
-      tags: true,
-      context: true,
-    });
-
-    const items = [...result.resources, ...videoResult.resources].map(
+    const items = [...imageResources, ...videoResources].map(
       (res: any) => ({
         id: `${res.resource_type}-${res.public_id}-${res.version}`,
         publicId: res.public_id,
@@ -171,14 +190,27 @@ app.get("/api/media/search", async (req, res) => {
       return res
         .status(400)
         .json({ success: false, error: "Query parameter 'q' is required" });
+    const resources: any[] = [];
+    let nextCursor: string | undefined;
 
-    const result = await cloudinary.search
-      .expression(q as string)
-      .sort_by("created_at", "desc")
-      .max_results(100)
-      .execute();
+    do {
+      const search = cloudinary.search
+        .expression(q as string)
+        .sort_by("created_at", "desc")
+        .max_results(500)
+        .with_field("context")
+        .with_field("tags");
 
-    const items = result.resources.map((res: any) => ({
+      if (nextCursor) {
+        search.next_cursor(nextCursor);
+      }
+
+      const result = await search.execute();
+      resources.push(...result.resources);
+      nextCursor = result.next_cursor || undefined;
+    } while (nextCursor);
+
+    const items = resources.map((res: any) => ({
       id: `${res.resource_type}-${res.public_id}-${res.version}`,
       publicId: res.public_id,
       type: res.resource_type === "video" ? "video" : ("image" as const),
