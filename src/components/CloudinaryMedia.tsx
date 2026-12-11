@@ -325,7 +325,6 @@ export function CloudinaryMedia() {
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [apiConnected, setApiConnected] = useState(false);
-  const [tagFilter, setTagFilter] = useState("");
   const lightboxZoom = usePinchZoom();
 
   useEffect(() => {
@@ -356,10 +355,7 @@ export function CloudinaryMedia() {
       let apiItems: MediaItem[] = [];
 
       if (isApiUp) {
-        const endpoint = tagFilter
-          ? `/api/media/tag/${encodeURIComponent(tagFilter)}`
-          : "/api/media";
-        apiItems = await fetchMediaFromAPI(endpoint);
+        apiItems = await fetchMediaFromAPI("/api/media");
       }
 
       const localItems = loadLocalStorageItems();
@@ -404,7 +400,7 @@ export function CloudinaryMedia() {
     } finally {
       setIsLoading(false);
     }
-  }, [tagFilter, checkApiHealth]);
+  }, [checkApiHealth]);
 
   useEffect(() => {
     loadAllMedia();
@@ -590,16 +586,6 @@ export function CloudinaryMedia() {
             className={`text-[10px] px-2 py-1 rounded border ${apiConnected ? "bg-green-100 border-green-500 text-green-800" : "bg-red-100 border-red-500 text-red-800"}`}
           >
             {apiConnected ? "🟢 API Online" : "🔴 API Offline"}
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[#4B0082] font-bold">TAG:</span>
-            <input
-              type="text"
-              value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
-              placeholder="Filter tag..."
-              className="px-2 py-1 border-2 border-[#FF00FF] text-xs w-24 focus:outline-none"
-            />
           </div>
           <button
             onClick={loadAllMedia}
