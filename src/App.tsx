@@ -8,6 +8,7 @@ import Taskbar from "./components/Taskbar";
 import { WelcomeModal } from "./components/WelcomeModal";
 
 type WindowType = "gallery" | "music" | "upload" | "pcbfixer";
+const THEME_STORAGE_KEY = "gallery-ea-night-mode";
 
 // App-specific pixelated logos
 const GALLERY_LOGO =
@@ -35,6 +36,9 @@ export default function App() {
     window.innerHeight - 64,
   );
   const [isMobile, setIsMobile] = useState<boolean>(window.innerWidth < 768);
+  const [darkMode, setDarkMode] = useState(
+    () => localStorage.getItem(THEME_STORAGE_KEY) === "true",
+  );
 
   // Handle resize and orientation change
   useEffect(() => {
@@ -49,6 +53,10 @@ export default function App() {
       window.removeEventListener("orientationchange", handleResize);
     };
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(THEME_STORAGE_KEY, String(darkMode));
+  }, [darkMode]);
 
   const openWindow = useCallback((win: WindowType) => {
     setOpenWindows((prev) => {
@@ -133,7 +141,7 @@ export default function App() {
   });
 
   return (
-    <div className="crt min-h-screen overflow-hidden select-none relative">
+    <div className={`crt min-h-screen overflow-hidden select-none relative${darkMode ? " dark-mode" : ""}`}>
       <WelcomeModal />
       {/* Desktop Shortcuts - Hidden on mobile */}
       <div className="hidden sm:block">
@@ -257,6 +265,8 @@ export default function App() {
               minWidth={isMobile ? window.innerWidth : 700}
               minHeight={isMobile ? windowHeight : 500}
               bounds="parent"
+              dragHandleClassName="title-bar"
+              cancel=".title-bar button"
               disableDragging={isMaximized("gallery") || isMobile}
               enableResizing={!isMaximized("gallery") && !isMobile}
               style={{
@@ -308,7 +318,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="flex-1 p-4 sm:p-8 overflow-auto bg-white/95">
+                <div className="window-scroll flex-1 min-h-0 p-4 sm:p-8 overflow-auto bg-white/95">
                   <CloudinaryMedia />
                 </div>
               </div>
@@ -335,6 +345,8 @@ export default function App() {
             minWidth={isMobile ? window.innerWidth : 400}
             minHeight={isMobile ? windowHeight : 400}
             bounds="parent"
+            dragHandleClassName="title-bar"
+            cancel=".title-bar button"
             disableDragging={isMaximized("music") || isMobile}
             enableResizing={!isMaximized("music") && !isMobile}
             style={{
@@ -372,6 +384,8 @@ export default function App() {
             minWidth={isMobile ? window.innerWidth : 450}
             minHeight={isMobile ? windowHeight : 400}
             bounds="parent"
+            dragHandleClassName="title-bar"
+            cancel=".title-bar button"
             disableDragging={isMaximized("upload") || isMobile}
             enableResizing={!isMaximized("upload") && !isMobile}
             style={{
@@ -420,7 +434,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              <div className="flex-1 p-4 sm:p-8 overflow-auto bg-white/95">
+              <div className="window-scroll flex-1 min-h-0 p-4 sm:p-8 overflow-auto bg-white/95">
                 <UploadGallery onUploadSuccess={() => openWindow("gallery")} />
               </div>
             </div>
@@ -453,6 +467,7 @@ export default function App() {
               disableDragging={isMaximized("pcbfixer") || isMobile}
               enableResizing={!isMaximized("pcbfixer") && !isMobile}
               dragHandleClassName="title-bar"
+              cancel=".title-bar button"
               style={{
                 zIndex: activeWindow === "pcbfixer" ? 100 : 40,
               }}
@@ -465,6 +480,8 @@ export default function App() {
                   onMaximize={() => maximizeWindow("pcbfixer")}
                   isActive={activeWindow === "pcbfixer"}
                   setActive={() => setActiveWindow("pcbfixer")}
+                  darkMode={darkMode}
+                  onToggleDarkMode={() => setDarkMode((mode) => !mode)}
                 />
               </div>
             </Rnd>
@@ -478,6 +495,8 @@ export default function App() {
         minimizedWindows={minimizedWindows}
         restoreWindow={restoreWindow}
         setActiveWindow={setActiveWindow}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((mode) => !mode)}
       />
 
       {/* Shutdown Screen */}
