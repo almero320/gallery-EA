@@ -21,12 +21,12 @@ type SavedGame = {
   streak: number;
   bestStreak: number;
   wrongTraces: number;
-  leaderboard: LeaderboardEntry[];
 };
 
 const GRID_COLS = 10;
 const GRID_ROWS = 8;
 const SAVE_KEY = "pcbfixer-save-v1";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
 function isCellGrid(value: unknown): value is CellType[][] {
   const validCells: CellType[] = ["empty", "trace", "blocked", "padA", "padB", "locked"];
@@ -99,15 +99,6 @@ function loadSavedGame(): Partial<SavedGame> {
         Number.isFinite(saved.wrongTraces)
           ? Math.max(0, saved.wrongTraces)
           : 0,
-      leaderboard: Array.isArray(saved.leaderboard)
-        ? saved.leaderboard.filter(
-            (entry): entry is LeaderboardEntry =>
-              !!entry &&
-              typeof entry.username === "string" &&
-              typeof entry.score === "number" &&
-              Number.isFinite(entry.score),
-          )
-        : [],
     };
   } catch (error) {
     console.error("Failed to restore PCB-Fixer progress:", error);
@@ -339,9 +330,8 @@ export function PCBFixer({
   const [savedGame] = useState(loadSavedGame);
   const [playerName, setPlayerName] = useState(savedGame.username || "");
   const [nameError, setNameError] = useState("");
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(
-    savedGame.leaderboard || [],
-  );
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardError, setLeaderboardError] = useState("");
   const [grid, setGrid] = useState<CellType[][]>(savedGame.grid || []);
   const [padA, setPadA] = useState<[number, number]>(savedGame.padA || [0, 0]);
   const [padB, setPadB] = useState<[number, number]>(savedGame.padB || [9, 7]);
@@ -382,6 +372,56 @@ export function PCBFixer({
 
   const config = getLevelConfig(level);
 
+  const loadLeaderboard = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/game/leaderboard`);
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data)) {
+        throw new Error(result.error || "Invalid leaderboard response.");
+      }
+
+      setLeaderboard(
+        result.data.filter(
+          (entry: unknown): entry is LeaderboardEntry =>
+            !!entry &&
+            typeof entry === "object" &&
+            "username" in entry &&
+            typeof entry.username === "string" &&
+            "score" in entry &&
+            typeof entry.score === "number",
+        ),
+      );
+      setLeaderboardError("");
+    } catch (error) {
+      console.error("Failed to refresh global leaderboard:", error);
+      setLeaderboardError("Global leaderboard unavailable.");
+    }
+  }, []);
+
+  const submitLeaderboardScore = useCallback(
+    async (username: string, newScore: number) => {
+      const response = await fetch(`${API_BASE_URL}/api/game/leaderboard`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, score: newScore }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Could not save leaderboard score.");
+      }
+      await loadLeaderboard();
+    },
+    [loadLeaderboard],
+  );
+
+  useEffect(() => {
+    void loadLeaderboard();
+    const interval = window.setInterval(() => {
+      void loadLeaderboard();
+    }, 10000);
+    return () => window.clearInterval(interval);
+  }, [loadLeaderboard]);
+
   useEffect(() => {
     const saved: SavedGame = {
       username: playerName,
@@ -396,7 +436,6 @@ export function PCBFixer({
       streak,
       bestStreak,
       wrongTraces,
-      leaderboard,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
   }, [
@@ -412,7 +451,6 @@ export function PCBFixer({
     streak,
     bestStreak,
     wrongTraces,
-    leaderboard,
   ]);
 
   useEffect(() => { isDraggingRef.current = isDragging; }, [isDragging]);
@@ -510,21 +548,12 @@ export function PCBFixer({
           localStorage.setItem("pcbfixer-highscore", newScore.toString());
         }
         if (playerName.trim()) {
-          setLeaderboard((current) => {
-            const existing = current.find(
-              (entry) =>
-                entry.username.toLowerCase() === playerName.trim().toLowerCase(),
-            );
-            const next = current.filter(
-              (entry) =>
-                entry.username.toLowerCase() !== playerName.trim().toLowerCase(),
-            );
-            next.push({
-              username: existing?.username || playerName.trim(),
-              score: Math.max(existing?.score || 0, newScore),
-            });
-            return next.sort((a, b) => b.score - a.score).slice(0, 10);
-          });
+          void submitLeaderboardScore(playerName.trim(), newScore).catch(
+            (error: unknown) => {
+              console.error("Could not publish score:", error);
+              setLeaderboardError("Your score could not be saved globally.");
+            },
+          );
         }
         if (newStreak > bestStreak) {
           setBestStreak(newStreak);
@@ -547,6 +576,7 @@ export function PCBFixer({
     timeLeft,
     wrongTraces,
     playerName,
+    submitLeaderboardScore,
   ]);
 
   // 🔥 PERBAIKAN UTAMA: Menggunakan document.elementFromPoint untuk akurasi posisi pixel-perfect
@@ -930,7 +960,12 @@ export function PCBFixer({
         </div>
 
         <details className="w-full max-w-[420px] mb-2 shrink-0 text-[10px] text-[#FFD700]">
-          <summary className="cursor-pointer">LOCAL LEADERBOARD · THIS DEVICE</summary>
+          <summary className="cursor-pointer">GLOBAL LEADERBOARD · LIVE (10s)</summary>
+          {leaderboardError && (
+            <p role="status" className="mt-1 text-[#FF6666]">
+              {leaderboardError}
+            </p>
+          )}
           {leaderboard.length > 0 ? (
             <ol className="mt-1 space-y-0.5 border border-[#32CD32]/40 bg-black/40 p-2">
               {leaderboard.slice(0, 5).map((entry, index) => (
@@ -943,7 +978,7 @@ export function PCBFixer({
               ))}
             </ol>
           ) : (
-            <p className="mt-1 text-gray-400">Win a level to appear on the leaderboard.</p>
+            <p className="mt-1 text-gray-400">No scores submitted yet.</p>
           )}
         </details>
 
