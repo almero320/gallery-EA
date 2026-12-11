@@ -5,6 +5,7 @@ import { YoutubePlayer } from "./components/YoutubePlayer";
 import { UploadGallery } from "./components/UploadGallery";
 import { PCBFixer } from "./components/PCBFixer";
 import Taskbar from "./components/Taskbar";
+import { WelcomeModal } from "./components/WelcomeModal";
 
 type WindowType = "gallery" | "music" | "upload" | "pcbfixer";
 
@@ -133,6 +134,7 @@ export default function App() {
 
   return (
     <div className="crt min-h-screen overflow-hidden select-none relative">
+      <WelcomeModal />
       {/* Desktop Shortcuts - Hidden on mobile */}
       <div className="hidden sm:block">
         <div
