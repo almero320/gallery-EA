@@ -383,9 +383,16 @@ export function PCBFixer({
   const loadLeaderboard = useCallback(async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/api/game/leaderboard`);
-      const result = await response.json();
-      if (!response.ok || !result.success || !Array.isArray(result.data)) {
-        throw new Error(result.error || "Invalid leaderboard response.");
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          result && typeof result.error === "string"
+            ? result.error
+            : `Leaderboard request failed (HTTP ${response.status}).`;
+        throw new Error(message);
+      }
+      if (!result?.success || !Array.isArray(result.data)) {
+        throw new Error(result?.error || "Invalid leaderboard response.");
       }
 
       setLeaderboard(
@@ -402,7 +409,9 @@ export function PCBFixer({
       setLeaderboardError("");
     } catch (error) {
       console.error("Failed to refresh global leaderboard:", error);
-      setLeaderboardError("Global leaderboard unavailable.");
+      setLeaderboardError(
+        error instanceof Error ? error.message : "Global leaderboard unavailable.",
+      );
     }
   }, []);
 
@@ -949,7 +958,7 @@ export function PCBFixer({
               <section className="space-y-3 text-center" aria-label="PCB-Fixer menu">
                 <h2 className="text-[#32CD32] text-xl leading-relaxed">PCB-FIXER</h2>
                 <p className="text-[#FFD700] text-[10px]">
-                  {playerName ? `PLAYER: ${playerName}` : "Set a username in Settings before playing."}
+                  {playerName ? `PLAYER: ${playerName}` : "Atur Username pada pengaturan sebelum bermain"}
                 </p>
                 {gameState === "playing" && (
                   <p className="text-[#00ffff] text-[10px]">
@@ -996,7 +1005,7 @@ export function PCBFixer({
                       setNameError("");
                     }}
                     disabled={gameState === "playing"}
-                    placeholder="Enter your username"
+                    placeholder="Masukkan Username"
                     className="w-full border border-[#FF00FF] bg-[#001100] px-3 py-2 text-xs text-white placeholder:text-gray-500 disabled:opacity-70"
                     aria-required="true"
                     aria-describedby={nameError ? "pcb-player-name-error" : undefined}
