@@ -1,0 +1,441 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+@import "tailwindcss";
+@import "nes.css/css/nes.css";
+
+@theme {
+  --color-retro-purple: #4B0082;
+  --color-neon-pink: #FF00FF;
+  --color-soft-purple: #8A2BE2;
+    --color-pcb-dark: #002200;
+  --color-pcb-light: #32CD32;
+  --color-pcb-trace: #DAA520;
+  --color-pcb-trace-glow: #E0FFE0;
+  --color-pcb-pad: #228B22;
+  --color-pcb-blocked: #0a0a0a;
+  --color-pcb-circuit: #004400;
+  --animate-flicker: flicker 0.15s ease-in-out infinite alternate;
+}
+
+/* ─── Keyframes for Flicker Animation ──────────────────────────────── */
+@keyframes flicker {
+  0% {
+    opacity: 0.3;
+    filter: brightness(0.4);
+  }
+  25% {
+    opacity: 0.8;
+    filter: brightness(1.2);
+  }
+  50% {
+    opacity: 0.2;
+    filter: brightness(0.3);
+  }
+  75% {
+    opacity: 1;
+    filter: brightness(1.5);
+  }
+  100% {
+    opacity: 0.5;
+    filter: brightness(0.8);
+  }
+}
+
+/* Dreamy Pixel Sky Background */
+.crt {
+  position: relative;
+  min-height: 100vh;
+  background: linear-gradient(to bottom, #FF9AED, #C44BFF, #6B00B8, #3B0080, #1A0033);
+  overflow: hidden;
+  font-family: 'Press Start 2P', system-ui;
+}
+
+.crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 50%, rgba(255,255,255,0.1) 50%);
+  background-size: 100% 6px;
+  animation: scanlines 2.8s linear infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes scanlines {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 100%; }
+}
+
+/* Window Styling */
+.window {
+  background: rgba(255, 255, 255, 0.97) !important;
+  border: 6px solid #FF00FF !important;
+  box-shadow: 0 0 0 8px #6B00B8, 10px 10px 0 #000;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.title-bar {
+  background: linear-gradient(to right, #C44BFF, #FF00FF) !important;
+  color: white;
+  padding: 10px 16px;
+  font-size: 15px;
+  text-shadow: 2px 2px 0 #000;
+  cursor: move;
+  user-select: none;
+}
+
+.title-bar-buttons button {
+  width: 28px;
+  height: 26px;
+  margin-left: 6px;
+  font-size: 18px;
+  line-height: 22px;
+  background: #fff;
+  color: #000;
+  border: 2px solid #000;
+}
+
+.title-bar-buttons button:hover {
+  background: #FF00FF;
+  color: white;
+}
+
+/* Desktop Icons */
+.desktop-icon {
+  position: absolute;
+  width: 80px;
+  text-align: center;
+  color: white;
+  text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.2s;
+  z-index: 20;
+}
+
+.desktop-icon:hover {
+  transform: scale(1.1);
+}
+
+.desktop-icon img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  margin-bottom: 4px;
+}
+
+.desktop-icon span {
+  display: block;
+  font-size: 11px;
+  padding: 2px 4px;
+  background: rgba(0,0,0,0.4);
+  border-radius: 2px;
+}
+
+/* ─── NES.css Progress Bar Override for PCB Timer ────────────────── */
+.nes-progress.is-primary {
+  --progress-bar-color: #FF00FF;
+  --progress-background-color: #1a1a1a;
+  border: 2px solid #FF00FF;
+}
+
+.nes-progress.is-primary::-webkit-progress-value {
+  background-color: #FF00FF;
+  transition: width 0.3s ease;
+}
+
+.nes-progress.is-primary::-moz-progress-bar {
+  background-color: #FF00FF;
+  transition: width 0.3s ease;
+}
+
+/* ─── PCB-Fixer Specific Styles ───────────────────────────────────── */
+.pcb-grid-cell {
+  position: relative;
+  overflow: hidden;
+}
+
+.pcb-grid-cell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(90deg, transparent 48%, var(--color-pcb-circuit) 49%, var(--color-pcb-circuit) 51%, transparent 52%),
+    linear-gradient(0deg, transparent 48%, var(--color-pcb-circuit) 49%, var(--color-pcb-circuit) 51%, transparent 52%);
+  background-size: 100% 100%, 100% 100%;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* Power On Glow Effect */
+.pcb-power-on .pcb-grid-cell.trace {
+  background-color: var(--color-pcb-trace-glow);
+  box-shadow: 0 0 15px #fff, 0 0 25px #00ffff, inset 0 0 10px rgba(255,255,255,0.5);
+  border-color: #fff;
+  animation: tracePulse 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes tracePulse {
+  from {
+    box-shadow: 0 0 10px #fff, 0 0 15px #00ffff;
+  }
+  to {
+    box-shadow: 0 0 20px #fff, 0 0 40px #00ffff, 0 0 60px rgba(0,255,255,0.3);
+  }
+}
+
+/* Flicker phase for power-on transition */
+.pcb-flicker {
+  animation: flicker 0.12s steps(2) 8;
+}
+
+/* ─── Locked Cell Style ───────────────────────────────────────────── */
+.pcb-locked {
+  background-color: #330000 !important;
+  border: 2px dashed #FF0040 !important;
+  opacity: 0.8;
+}
+
+.pcb-locked::after {
+  content: '🔒';
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ─── Timer Pulse when critical ──────────────────────────────────── */
+@keyframes timerPulse {
+  0%, 100% { box-shadow: 0 0 5px #FF0040; }
+  50% { box-shadow: 0 0 20px #FF0040, 0 0 40px #FF0040; }
+}
+
+.timer-critical {
+  animation: timerPulse 0.5s ease-in-out infinite;
+}
+
+/* Shutdown Screen */
+.shutdown-screen {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: #FF00FF;
+  font-size: 24px;
+  animation: shutdown 2.5s forwards;
+}
+
+@keyframes shutdown {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 1; }
+}
+
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.32), transparent 24%),
+    radial-gradient(circle at 82% 78%, rgba(255, 182, 219, 0.38), transparent 28%),
+    rgba(45, 27, 78, 0.72);
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+}
+
+.welcome-modal {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  border-radius: 28px;
+  background:
+    linear-gradient(145deg, rgba(255, 250, 252, 0.98), rgba(255, 224, 241, 0.98));
+  box-shadow:
+    0 24px 70px rgba(45, 27, 78, 0.38),
+    inset 0 0 0 8px rgba(255, 255, 255, 0.36);
+  color: #2D1B4E;
+  text-align: center;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.welcome-content {
+  padding: 52px 48px 44px;
+}
+
+.welcome-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(138, 43, 226, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #8A2BE2;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.welcome-close:hover,
+.welcome-close:focus-visible {
+  background: #fff;
+  outline: 3px solid rgba(255, 0, 255, 0.24);
+  outline-offset: 2px;
+}
+
+.welcome-small {
+  margin: 0 0 12px;
+  color: #A23882;
+  font-family: "Press Start 2P", system-ui;
+  font-size: 10px;
+  line-height: 1.7;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.welcome-title {
+  margin: 0;
+  color: #6B00B8;
+  font-size: clamp(30px, 7vw, 48px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.welcome-message {
+  max-width: 410px;
+  margin: 20px auto 14px;
+  color: #4D356F;
+  font-size: clamp(16px, 4vw, 19px);
+  line-height: 1.75;
+}
+
+.welcome-signature {
+  margin: 0 0 24px;
+  color: #A23882;
+  font-size: 16px;
+  font-style: italic;
+}
+
+.welcome-enter {
+  width: 100%;
+  min-height: 52px;
+  border: 2px solid #8A2BE2;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #C44BFF, #FF00FF);
+  box-shadow: 0 8px 20px rgba(196, 75, 255, 0.28);
+  color: white;
+  font-family: "Press Start 2P", system-ui;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.welcome-enter:hover,
+.welcome-enter:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(196, 75, 255, 0.36);
+  outline: 3px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 3px;
+}
+
+.welcome-sparkle {
+  position: absolute;
+  color: #DFA4CF;
+  pointer-events: none;
+}
+
+.welcome-sparkle-one {
+  top: 76px;
+  left: 32px;
+  font-size: 22px;
+}
+
+.welcome-sparkle-two {
+  right: 38px;
+  bottom: 90px;
+  font-size: 26px;
+}
+
+@media (max-width: 640px) {
+  .welcome-overlay {
+    align-items: center;
+  }
+
+  .welcome-modal {
+    max-height: calc(100dvh - 32px);
+    border-radius: 20px;
+  }
+
+  .welcome-content {
+    padding: 58px 22px 24px;
+  }
+
+  .welcome-small {
+    padding-right: 28px;
+    padding-left: 28px;
+  }
+
+  .welcome-message {
+    line-height: 1.55;
+  }
+
+  .welcome-enter {
+    min-height: 56px;
+  }
+
+  .welcome-sparkle-one {
+    top: 58px;
+    left: 18px;
+  }
+
+  .welcome-sparkle-two {
+    right: 18px;
+    bottom: 74px;
+  }
+}
+
+@media (max-height: 520px) {
+  .welcome-overlay {
+    align-items: start;
+  }
+
+  .welcome-modal {
+    max-height: calc(100dvh - 32px);
+  }
+
+  .welcome-content {
+    padding-top: 42px;
+    padding-bottom: 20px;
+  }
+
+  .welcome-enter {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-overlay,
+  .welcome-modal,
+  .welcome-enter {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
