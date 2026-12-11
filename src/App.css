@@ -75,6 +75,112 @@
   overflow: hidden;
 }
 
+.window-scroll {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #C44BFF rgba(75, 0, 130, 0.12);
+}
+
+.window-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.window-scroll::-webkit-scrollbar-track {
+  background: rgba(75, 0, 130, 0.12);
+}
+
+.window-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(75, 0, 130, 0.12);
+  border-radius: 8px;
+  background: #C44BFF;
+}
+
+.crt.dark-mode {
+  color-scheme: dark;
+  background: linear-gradient(to bottom, #24152f, #171426, #100e1d, #0b0a15);
+}
+
+.crt.dark-mode::before {
+  opacity: 0.35;
+}
+
+.crt.dark-mode .window {
+  background: #171522 !important;
+  color: #f3efff;
+  border-color: #C44BFF !important;
+  box-shadow: 0 0 0 8px #391b58, 10px 10px 0 #000;
+}
+
+.crt.dark-mode .window .bg-white,
+.crt.dark-mode .window .bg-white\/95,
+.crt.dark-mode .window .bg-white\/90,
+.crt.dark-mode .bg-white\/90,
+.crt.dark-mode .window .bg-gray-50,
+.crt.dark-mode .window .bg-gray-100 {
+  background-color: #211f2d !important;
+  color: #f3efff !important;
+}
+
+.crt.dark-mode .window input:not([type="range"]),
+.crt.dark-mode .window textarea,
+.crt.dark-mode .window select {
+  background-color: #2a2737;
+  color: #f3efff;
+  border-color: #a64de0;
+}
+
+.crt.dark-mode .window input::placeholder,
+.crt.dark-mode .window textarea::placeholder {
+  color: #aaa2ba;
+}
+
+.crt.dark-mode .window .text-gray-400,
+.crt.dark-mode .window .text-gray-500,
+.crt.dark-mode .window .text-gray-600 {
+  color: #b8b2c7 !important;
+}
+
+.crt.dark-mode .window-scroll {
+  scrollbar-color: #a64de0 #211f2d;
+}
+
+.crt.dark-mode .window-scroll::-webkit-scrollbar-track {
+  background: #211f2d;
+}
+
+.crt.dark-mode .window-scroll::-webkit-scrollbar-thumb {
+  border-color: #211f2d;
+  background: #a64de0;
+}
+
+.crt.dark-mode .start-menu-panel {
+  background-color: #211f2d;
+  color: #f3efff;
+}
+
+.crt.dark-mode .start-menu-panel .border-gray-200,
+.crt.dark-mode .start-menu-panel .border-gray-300 {
+  border-color: #51495e;
+}
+
+.crt.dark-mode .taskbar button {
+  color: #f3efff;
+}
+
+.crt.dark-mode .taskbar button.bg-yellow-100 {
+  background-color: #302b3d;
+}
+
+.crt.dark-mode .window [class~="text-[#4B0082]"] {
+  color: #d7c9f0 !important;
+}
+
+.crt.dark-mode [class~="text-[#2D1B4E]"] {
+  color: #f3efff !important;
+}
+
 .title-bar {
   background: linear-gradient(to right, #C44BFF, #FF00FF) !important;
   color: white;
