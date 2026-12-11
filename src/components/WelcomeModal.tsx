@@ -60,20 +60,27 @@ export function WelcomeModal() {
             aria-modal="false"
             aria-labelledby="welcome-title"
             aria-describedby="welcome-message"
-            className="welcome-modal"
+            className="welcome-modal window"
             initial={{ opacity: 0, y: 18, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           >
-            <button
-              type="button"
-              className="welcome-close"
-              onClick={dismiss}
-              aria-label="Close welcome message"
-            >
-              ✕
-            </button>
+            <div className="title-bar welcome-title-bar">
+              <div className="flex items-center gap-2">
+                <span>💌</span>
+                <span>PESAN DARI MERO</span>
+              </div>
+              <div className="title-bar-buttons">
+                <button
+                  type="button"
+                  onClick={dismiss}
+                  aria-label="Close welcome message"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
 
             <div className="welcome-sparkle welcome-sparkle-one" aria-hidden="true">✦</div>
             <div className="welcome-sparkle welcome-sparkle-two" aria-hidden="true">♡</div>
