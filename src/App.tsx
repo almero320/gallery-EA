@@ -453,7 +453,6 @@ export default function App() {
               disableDragging={isMaximized("pcbfixer") || isMobile}
               enableResizing={!isMaximized("pcbfixer") && !isMobile}
               dragHandleClassName="title-bar"
-              cancel=".pcb-game-area"
               style={{
                 zIndex: activeWindow === "pcbfixer" ? 100 : 40,
               }}
