@@ -2,7 +2,6 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { v2 as cloudinary } from "cloudinary";
-import { networkInterfaces } from "os";
 
 const app = express();
 
@@ -31,26 +30,6 @@ async function getAllResources(resourceType: "image" | "video") {
   do {
     const result = await cloudinary.api.resources({
       type: "upload",
-      resource_type: resourceType,
-      max_results: 500,
-      tags: true,
-      context: true,
-      ...(nextCursor ? { next_cursor: nextCursor } : {}),
-    });
-
-    resources.push(...result.resources);
-    nextCursor = result.next_cursor || undefined;
-  } while (nextCursor);
-
-  return resources;
-}
-
-async function getAllResourcesByTag(tag: string, resourceType: "image" | "video") {
-  const resources: any[] = [];
-  let nextCursor: string | undefined;
-
-  do {
-    const result = await cloudinary.api.resources_by_tag(tag, {
       resource_type: resourceType,
       max_results: 500,
       tags: true,
@@ -132,109 +111,6 @@ app.get("/api/media", async (req, res) => {
     });
   } catch (error) {
     console.error("Error fetching media:", error);
-    res.status(500).json({
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
-});
-
-// ─── GET MEDIA BY TAG ────────────────────────────────────────────
-app.get("/api/media/tag/:tag", async (req, res) => {
-  try {
-    const { tag } = req.params;
-    const [imageResources, videoResources] = await Promise.all([
-      getAllResourcesByTag(tag, "image"),
-      getAllResourcesByTag(tag, "video"),
-    ]);
-
-    const items = [...imageResources, ...videoResources].map(
-      (res: any) => ({
-        id: `${res.resource_type}-${res.public_id}-${res.version}`,
-        publicId: res.public_id,
-        type: res.resource_type === "video" ? "video" : ("image" as const),
-        title:
-          res.context?.custom?.title ||
-          res.public_id.split("/").pop() ||
-          "Untitled",
-        date: res.created_at
-          ? new Date(res.created_at).toLocaleDateString("en-GB", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            })
-          : "",
-        uploader: res.context?.custom?.uploader || "Cloudinary Upload",
-        imageData: res.secure_url,
-        fileType: res.resource_type === "video" ? "video" : ("image" as const),
-        source: "cloudinary" as const,
-        tags: res.tags || [],
-      }),
-    );
-
-    res.json({ success: true, count: items.length, data: items });
-  } catch (error) {
-    console.error("Error fetching by tag:", error);
-    res.status(500).json({
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
-});
-
-// ─── SEARCH MEDIA ──────────────────────────────────────────────
-app.get("/api/media/search", async (req, res) => {
-  try {
-    const { q } = req.query;
-    if (!q)
-      return res
-        .status(400)
-        .json({ success: false, error: "Query parameter 'q' is required" });
-    const resources: any[] = [];
-    let nextCursor: string | undefined;
-
-    do {
-      const search = cloudinary.search
-        .expression(q as string)
-        .sort_by("created_at", "desc")
-        .max_results(500)
-        .with_field("context")
-        .with_field("tags");
-
-      if (nextCursor) {
-        search.next_cursor(nextCursor);
-      }
-
-      const result = await search.execute();
-      resources.push(...result.resources);
-      nextCursor = result.next_cursor || undefined;
-    } while (nextCursor);
-
-    const items = resources.map((res: any) => ({
-      id: `${res.resource_type}-${res.public_id}-${res.version}`,
-      publicId: res.public_id,
-      type: res.resource_type === "video" ? "video" : ("image" as const),
-      title:
-        res.context?.custom?.title ||
-        res.public_id.split("/").pop() ||
-        "Untitled",
-      date: res.created_at
-        ? new Date(res.created_at).toLocaleDateString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })
-        : "",
-      uploader: res.context?.custom?.uploader || "Cloudinary Upload",
-      imageData: res.secure_url,
-      fileType: res.resource_type === "video" ? "video" : ("image" as const),
-      source: "cloudinary" as const,
-      tags: res.tags || [],
-    }));
-
-    res.json({ success: true, count: items.length, data: items });
-  } catch (error) {
-    console.error("Error searching media:", error);
     res.status(500).json({
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
