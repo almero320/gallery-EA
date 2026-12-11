@@ -1,9 +1,119 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
 type CellType = "empty" | "trace" | "blocked" | "padA" | "padB" | "locked";
+type GameStatus = "playing" | "won" | "lost" | "idle";
+
+type LeaderboardEntry = {
+  username: string;
+  score: number;
+};
+
+type SavedGame = {
+  username: string;
+  grid: CellType[][];
+  padA: [number, number];
+  padB: [number, number];
+  timeLeft: number;
+  gameState: GameStatus;
+  level: number;
+  score: number;
+  highScore: number;
+  streak: number;
+  bestStreak: number;
+  wrongTraces: number;
+  leaderboard: LeaderboardEntry[];
+};
 
 const GRID_COLS = 10;
 const GRID_ROWS = 8;
+const SAVE_KEY = "pcbfixer-save-v1";
+
+function isCellGrid(value: unknown): value is CellType[][] {
+  const validCells: CellType[] = ["empty", "trace", "blocked", "padA", "padB", "locked"];
+  return (
+    Array.isArray(value) &&
+    value.length === GRID_ROWS &&
+    value.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === GRID_COLS &&
+        row.every((cell) => validCells.includes(cell)),
+    )
+  );
+}
+
+function isGridPosition(value: unknown): value is [number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    Number.isInteger(value[0]) &&
+    Number.isInteger(value[1]) &&
+    value[0] >= 0 &&
+    value[0] < GRID_COLS &&
+    value[1] >= 0 &&
+    value[1] < GRID_ROWS
+  );
+}
+
+function loadSavedGame(): Partial<SavedGame> {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) return {};
+
+  try {
+    const saved = JSON.parse(raw) as Partial<SavedGame>;
+    const validStatus = ["playing", "won", "lost", "idle"].includes(
+      saved.gameState || "",
+    );
+    return {
+      username: typeof saved.username === "string" ? saved.username : "",
+      grid: isCellGrid(saved.grid) ? saved.grid : [],
+      padA: isGridPosition(saved.padA) ? saved.padA : [0, 0],
+      padB: isGridPosition(saved.padB) ? saved.padB : [9, 7],
+      timeLeft:
+        typeof saved.timeLeft === "number" && Number.isFinite(saved.timeLeft)
+          ? Math.max(0, saved.timeLeft)
+          : 25,
+      gameState: validStatus ? saved.gameState : "idle",
+      level:
+        typeof saved.level === "number" && Number.isFinite(saved.level)
+          ? Math.max(1, Math.floor(saved.level))
+          : 1,
+      score:
+        typeof saved.score === "number" && Number.isFinite(saved.score)
+          ? Math.max(0, saved.score)
+          : 0,
+      highScore:
+        typeof saved.highScore === "number" && Number.isFinite(saved.highScore)
+          ? Math.max(0, saved.highScore)
+          : 0,
+      streak:
+        typeof saved.streak === "number" && Number.isFinite(saved.streak)
+          ? Math.max(0, saved.streak)
+          : 0,
+      bestStreak:
+        typeof saved.bestStreak === "number" && Number.isFinite(saved.bestStreak)
+          ? Math.max(0, saved.bestStreak)
+          : 0,
+      wrongTraces:
+        typeof saved.wrongTraces === "number" &&
+        Number.isFinite(saved.wrongTraces)
+          ? Math.max(0, saved.wrongTraces)
+          : 0,
+      leaderboard: Array.isArray(saved.leaderboard)
+        ? saved.leaderboard.filter(
+            (entry): entry is LeaderboardEntry =>
+              !!entry &&
+              typeof entry.username === "string" &&
+              typeof entry.score === "number" &&
+              Number.isFinite(entry.score),
+          )
+        : [],
+    };
+  } catch (error) {
+    console.error("Failed to restore PCB-Fixer progress:", error);
+    return {};
+  }
+}
 
 interface LevelConfig {
   level: number;
@@ -226,29 +336,37 @@ export function PCBFixer({
   isActive: boolean;
   setActive: () => void;
 }) {
-  const [grid, setGrid] = useState<CellType[][]>([]);
-  const [padA, setPadA] = useState<[number, number]>([0, 0]);
-  const [padB, setPadB] = useState<[number, number]>([9, 7]);
-  const [timeLeft, setTimeLeft] = useState(25);
-  const [gameState, setGameState] = useState<"playing" | "won" | "lost" | "idle">("idle");
+  const [savedGame] = useState(loadSavedGame);
+  const [playerName, setPlayerName] = useState(savedGame.username || "");
+  const [nameError, setNameError] = useState("");
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(
+    savedGame.leaderboard || [],
+  );
+  const [grid, setGrid] = useState<CellType[][]>(savedGame.grid || []);
+  const [padA, setPadA] = useState<[number, number]>(savedGame.padA || [0, 0]);
+  const [padB, setPadB] = useState<[number, number]>(savedGame.padB || [9, 7]);
+  const [timeLeft, setTimeLeft] = useState(savedGame.timeLeft ?? 25);
+  const [gameState, setGameState] = useState<GameStatus>(
+    savedGame.gameState || "idle",
+  );
   const [powerOn, setPowerOn] = useState(false);
   const [flickerPhase, setFlickerPhase] = useState(false);
-  const [level, setLevel] = useState(1);
-  const [score, setScore] = useState(0);
-  const [highScore, setHighScore] = useState(() => {
-    const saved = localStorage.getItem("pcbfixer-highscore");
-    return saved ? parseInt(saved, 10) : 0;
-  });
-  const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(() => {
-    const saved = localStorage.getItem("pcbfixer-beststreak");
-    return saved ? parseInt(saved, 10) : 0;
-  });
+  const [level, setLevel] = useState(savedGame.level || 1);
+  const [score, setScore] = useState(savedGame.score || 0);
+  const [highScore, setHighScore] = useState(
+    savedGame.highScore ??
+      Number.parseInt(localStorage.getItem("pcbfixer-highscore") || "0", 10),
+  );
+  const [streak, setStreak] = useState(savedGame.streak || 0);
+  const [bestStreak, setBestStreak] = useState(
+    savedGame.bestStreak ??
+      Number.parseInt(localStorage.getItem("pcbfixer-beststreak") || "0", 10),
+  );
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [dragPath, setDragPath] = useState<[number, number][]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [shakeGrid, setShakeGrid] = useState(false);
-  const [wrongTraces, setWrongTraces] = useState(0);
+  const [wrongTraces, setWrongTraces] = useState(savedGame.wrongTraces || 0);
   const [hintText, setHintText] = useState("");
   const [touchFeedback, setTouchFeedback] = useState<{ x: number; y: number; show: boolean }>({ x: 0, y: 0, show: false });
 
@@ -263,6 +381,39 @@ export function PCBFixer({
   const padBRef = useRef<[number, number]>([9, 7]);
 
   const config = getLevelConfig(level);
+
+  useEffect(() => {
+    const saved: SavedGame = {
+      username: playerName,
+      grid,
+      padA,
+      padB,
+      timeLeft,
+      gameState,
+      level,
+      score,
+      highScore,
+      streak,
+      bestStreak,
+      wrongTraces,
+      leaderboard,
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+  }, [
+    playerName,
+    grid,
+    padA,
+    padB,
+    timeLeft,
+    gameState,
+    level,
+    score,
+    highScore,
+    streak,
+    bestStreak,
+    wrongTraces,
+    leaderboard,
+  ]);
 
   useEffect(() => { isDraggingRef.current = isDragging; }, [isDragging]);
   useEffect(() => { dragPathRef.current = dragPath; }, [dragPath]);
@@ -294,6 +445,16 @@ export function PCBFixer({
     },
     [level],
   );
+
+  const startGame = () => {
+    if (!playerName.trim()) {
+      setNameError("Enter a username before playing.");
+      return;
+    }
+    setPlayerName(playerName.trim());
+    setNameError("");
+    initBoard();
+  };
 
   useEffect(() => {
     if (gameState === "playing" && timeLeft > 0) {
@@ -335,8 +496,11 @@ export function PCBFixer({
 
         const timeBonus = timeLeft * 10;
         const levelBonus = level * 50;
-        const newScore = score + 100 + timeBonus + levelBonus - wrongTraces * 5;
-        setScore(Math.max(0, newScore));
+        const newScore = Math.max(
+          0,
+          score + 100 + timeBonus + levelBonus - wrongTraces * 5,
+        );
+        setScore(newScore);
 
         const newStreak = streak + 1;
         setStreak(newStreak);
@@ -344,6 +508,23 @@ export function PCBFixer({
         if (newScore > highScore) {
           setHighScore(newScore);
           localStorage.setItem("pcbfixer-highscore", newScore.toString());
+        }
+        if (playerName.trim()) {
+          setLeaderboard((current) => {
+            const existing = current.find(
+              (entry) =>
+                entry.username.toLowerCase() === playerName.trim().toLowerCase(),
+            );
+            const next = current.filter(
+              (entry) =>
+                entry.username.toLowerCase() !== playerName.trim().toLowerCase(),
+            );
+            next.push({
+              username: existing?.username || playerName.trim(),
+              score: Math.max(existing?.score || 0, newScore),
+            });
+            return next.sort((a, b) => b.score - a.score).slice(0, 10);
+          });
         }
         if (newStreak > bestStreak) {
           setBestStreak(newStreak);
@@ -353,7 +534,20 @@ export function PCBFixer({
         setFlickerPhase(true);
       }
     }
-  }, [grid, gameState, padA, padB, score, streak, highScore, bestStreak, level, timeLeft, wrongTraces]);
+  }, [
+    grid,
+    gameState,
+    padA,
+    padB,
+    score,
+    streak,
+    highScore,
+    bestStreak,
+    level,
+    timeLeft,
+    wrongTraces,
+    playerName,
+  ]);
 
   // 🔥 PERBAIKAN UTAMA: Menggunakan document.elementFromPoint untuk akurasi posisi pixel-perfect
   const getCellFromPoint = useCallback(
@@ -692,7 +886,36 @@ export function PCBFixer({
       </div>
 
       {/* Game Area */}
-      <div ref={gameAreaRef} className="flex-1 p-2 sm:p-3 bg-[#001100] flex flex-col items-center justify-start overflow-hidden">
+      <div ref={gameAreaRef} className="flex-1 p-2 sm:p-3 bg-[#001100] flex flex-col items-center justify-start overflow-y-auto">
+        <div className="w-full max-w-[420px] mb-2 shrink-0">
+          <label
+            htmlFor="pcb-player-name"
+            className="block text-[10px] text-[#FFD700] font-bold mb-1"
+          >
+            PLAYER NAME
+          </label>
+          <input
+            id="pcb-player-name"
+            type="text"
+            value={playerName}
+            maxLength={24}
+            onChange={(event) => {
+              setPlayerName(event.target.value);
+              setNameError("");
+            }}
+            disabled={gameState === "playing"}
+            placeholder="Enter your username"
+            className="w-full px-2 py-1 bg-[#001100] text-white text-xs border border-[#FF00FF] placeholder:text-gray-500 disabled:opacity-70"
+            aria-required="true"
+            aria-describedby={nameError ? "pcb-player-name-error" : undefined}
+          />
+          {nameError && (
+            <p id="pcb-player-name-error" role="alert" className="text-[10px] text-[#FF6666] mt-1">
+              {nameError}
+            </p>
+          )}
+        </div>
+
         {/* Stats */}
         <div className="w-full max-w-[420px] flex items-center justify-between text-[10px] sm:text-xs mb-1 shrink-0">
           <div className="flex items-center gap-2">
@@ -705,6 +928,24 @@ export function PCBFixer({
             <span className="text-[#FF0040] font-mono">✗ {wrongTraces}</span>
           </div>
         </div>
+
+        <details className="w-full max-w-[420px] mb-2 shrink-0 text-[10px] text-[#FFD700]">
+          <summary className="cursor-pointer">LOCAL LEADERBOARD · THIS DEVICE</summary>
+          {leaderboard.length > 0 ? (
+            <ol className="mt-1 space-y-0.5 border border-[#32CD32]/40 bg-black/40 p-2">
+              {leaderboard.slice(0, 5).map((entry, index) => (
+                <li key={entry.username} className="flex justify-between gap-2">
+                  <span className="truncate">
+                    {index + 1}. {entry.username}
+                  </span>
+                  <span className="text-[#00ffff]">{entry.score}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-1 text-gray-400">Win a level to appear on the leaderboard.</p>
+          )}
+        </details>
 
         <div className="w-full max-w-[420px] flex items-center justify-between text-[10px] mb-1 shrink-0">
           <span className="text-[#FFD700]">SCORE: {score}</span>
@@ -778,7 +1019,10 @@ export function PCBFixer({
         {/* Controls */}
         <div className="mt-2 flex gap-2 flex-wrap justify-center shrink-0">
           {gameState === "idle" || gameState === "won" || gameState === "lost" ? (
-            <button onClick={() => initBoard()} className="nes-btn is-primary text-[10px] sm:text-xs px-3 py-1">
+            <button
+              onClick={gameState === "idle" ? startGame : () => initBoard()}
+              className="nes-btn is-primary text-[10px] sm:text-xs px-3 py-1"
+            >
               {gameState === "idle" ? "START GAME" : "PLAY AGAIN"}
             </button>
           ) : (
