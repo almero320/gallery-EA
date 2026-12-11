@@ -51,7 +51,7 @@ export default function StartMenu({ onOpenWindow, onShutdown }: StartMenuProps) 
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-16 left-0 w-72 bg-white border-4 border-[#FF00FF] shadow-2xl z-50 rounded overflow-hidden">
+        <div className="start-menu-panel absolute bottom-16 left-0 w-72 bg-white border-4 border-[#FF00FF] shadow-2xl z-50 rounded overflow-hidden">
           <div className="bg-gradient-to-r from-[#C44BFF] to-[#FF00FF] text-white p-4 font-bold text-center">
             MUSEUM MEMORIES OF EA
           </div>
