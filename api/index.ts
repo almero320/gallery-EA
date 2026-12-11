@@ -56,7 +56,7 @@ function getLeaderboardErrorMessage(
     return "Supabase rejected the database credentials. Verify the password and URL-encode special characters.";
   }
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
-    return "The database host could not be resolved. Verify the Supabase connection host.";
+    return "The database host could not be resolved from this server. If using Supabase's direct db.<project-ref>.supabase.co host, switch to its Transaction Pooler URL for Vercel.";
   }
   if (
     ["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"].includes(code)
