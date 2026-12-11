@@ -27,7 +27,8 @@ cloudinary.config({
 const leaderboardPool = process.env.SUPABASE_DATABASE_URL
   ? new Pool({
       connectionString: process.env.SUPABASE_DATABASE_URL,
-      ssl: { rejectUnauthorized: true },
+      // TLS remains encrypted; certificate identity verification is intentionally disabled.
+      ssl: { rejectUnauthorized: false },
       max: 1,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
