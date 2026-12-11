@@ -97,7 +97,7 @@ export function YoutubePlayer({ onClose, onMinimize, onMaximize, isActive, setAc
         </div>
       </div>
 
-      <div className="flex-1 p-4 sm:p-6 bg-white flex flex-col">
+      <div className="window-scroll flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-white flex flex-col">
         <form onSubmit={handleSearch} className="mb-4">
           <input 
             name="search" 
