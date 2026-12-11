@@ -2,8 +2,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
-const STORAGE_KEY = "fotokenanganXIEA";
-
 type MediaItem = {
   id: number | string;
   publicId?: string;
@@ -13,7 +11,7 @@ type MediaItem = {
   uploader: string;
   imageData?: string;
   fileType?: "image" | "video";
-  source: "cloudinary" | "localStorage";
+  source: "cloudinary";
   tags?: string[];
 };
 
@@ -40,41 +38,6 @@ async function fetchMediaFromAPI(
     }));
   } catch (error) {
     console.error("Failed to fetch from API:", error);
-    return [];
-  }
-}
-
-function loadLocalStorageItems(): MediaItem[] {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (!stored) return [];
-  try {
-    const parsed = JSON.parse(stored);
-    return parsed.map((item: any) => {
-      const isVideoFile =
-        item.fileType === "video" ||
-        item.format === "webm" ||
-        item.format === "mp4" ||
-        item.format === "mov" ||
-        (item.cloudinaryUrl &&
-          (item.cloudinaryUrl.includes("video/upload") ||
-            item.cloudinaryUrl.endsWith(".mp4") ||
-            item.cloudinaryUrl.endsWith(".webm") ||
-            item.cloudinaryUrl.endsWith(".mov")));
-
-      return {
-        id: item.id,
-        publicId: item.publicId || undefined,
-        type: isVideoFile ? "video" : "image",
-        title: item.imageName || "Untitled",
-        date: item.uploadDate || "",
-        uploader: item.uploaderName || "Anonymous",
-        imageData: item.cloudinaryUrl || item.imageData,
-        fileType: isVideoFile ? "video" : "image",
-        source: "localStorage",
-      };
-    });
-  } catch (e) {
-    console.error("Failed to load uploaded items:", e);
     return [];
   }
 }
@@ -358,19 +321,10 @@ export function CloudinaryMedia() {
         apiItems = await fetchMediaFromAPI("/api/media");
       }
 
-      const localItems = loadLocalStorageItems();
       const seen = new Set<string>();
       const merged: MediaItem[] = [];
 
       apiItems.forEach((item) => {
-        const key = item.publicId || item.imageData || "";
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(item);
-        }
-      });
-
-      localItems.forEach((item) => {
         const key = item.publicId || item.imageData || "";
         if (!seen.has(key)) {
           seen.add(key);
@@ -396,7 +350,7 @@ export function CloudinaryMedia() {
     } catch (error) {
       console.error(error);
       setFetchError("Failed to load media.");
-      setMediaItems(loadLocalStorageItems());
+      setMediaItems([]);
     } finally {
       setIsLoading(false);
     }
@@ -445,16 +399,6 @@ export function CloudinaryMedia() {
         }
       }
 
-      const rawStored = localStorage.getItem(STORAGE_KEY);
-      if (rawStored) {
-        const parsed = JSON.parse(rawStored);
-        const updatedLocal = parsed.filter((localItem: any) => {
-          if (item.source === "localStorage") return localItem.id !== item.id;
-          return localItem.publicId !== item.publicId;
-        });
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedLocal));
-      }
-
       alert("Item berhasil dihapus! 🗑️");
 
       if (selected && selected.id === item.id) {
@@ -481,18 +425,7 @@ export function CloudinaryMedia() {
     }
 
     try {
-      // 1. JIKA RECORSED DARI LOCAL STORAGE (Base64) - Gambar / Video Lokal
-      if (item.source === "localStorage" || url.startsWith("data:")) {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${item.title.replace(/[^a-zA-Z0-9]/g, "_") || "download"}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        return;
-      }
-
-      // 2. JIKA RECORSED DARI CLOUDINARY (BAIK VIDEO MAUPUN GAMBAR)
+      // JIKA RECORSED DARI CLOUDINARY (BAIK VIDEO MAUPUN GAMBAR)
       // Kita kembalikan URL ke format aslinya yang bersih (tanpa f_auto, q_auto, dll) 
       // agar tidak memicu error 423 dari server Cloudinary.
       let cleanUrl = url;
@@ -617,11 +550,6 @@ export function CloudinaryMedia() {
           <span>
             ☁️ {mediaItems.filter((i) => i.source === "cloudinary").length}{" "}
             Cloudinary
-          </span>
-          <span className="text-[#FF00FF]">|</span>
-          <span>
-            💾 {mediaItems.filter((i) => i.source === "localStorage").length}{" "}
-            local
           </span>
         </div>
       </div>
