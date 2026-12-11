@@ -13,23 +13,10 @@ type BatchItem = {
   error?: string;
 };
 
-type UploadedItem = {
-  id: string;
-  imageName: string;
-  uploaderName: string;
-  uploadDate: string;
-  cloudinaryUrl: string;
-  format: string;
-  isCloudinary: boolean;
-  fileType: "image" | "video";
-  publicId?: string;
-};
-
 type UploadGalleryProps = {
   onUploadSuccess?: () => void;
 };
 
-const STORAGE_KEY = "fotokenanganXIEA";
 const CLOUDINARY_CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || "";
 const CLOUDINARY_UPLOAD_PRESET =
   import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || "";
@@ -146,16 +133,6 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
   const [caption, setCaption] = useState("");
   const [uploaderName, setUploaderName] = useState("");
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [uploadedItems, setUploadedItems] = useState<UploadedItem[]>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return [];
-    try {
-      return JSON.parse(stored);
-    } catch (error) {
-      console.error("Failed to load uploaded items:", error);
-      return [];
-    }
-  });
   const [uploading, setUploading] = useState(false);
   const [formError, setFormError] = useState("");
   const isSubmitting = useRef(false);
@@ -163,10 +140,6 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
   const cloudinaryConfigured = !!(
     CLOUDINARY_CLOUD_NAME && CLOUDINARY_UPLOAD_PRESET
   );
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(uploadedItems));
-  }, [uploadedItems]);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -222,71 +195,43 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
     });
   };
 
-  const readAsDataUrl = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => reject(new Error("Could not read the selected file."));
-      reader.readAsDataURL(file);
-    });
-
   const uploadItem = async (item: BatchItem, uploader: string) => {
+    if (!cloudinaryConfigured) {
+      throw new Error("Cloudinary belum dikonfigurasi. Upload hanya tersedia melalui Cloudinary.");
+    }
     updateItem(item.id, { status: "uploading", progress: 0, error: undefined });
     const isVideo = item.file.type.startsWith("video/");
     const fileType: "image" | "video" = isVideo ? "video" : "image";
     const itemCaption = item.caption.trim() || fallbackCaption(item.file);
 
-    let uploadUrl = "";
     let publicId = "";
-    let format = item.file.name.split(".").pop()?.toLowerCase() || "jpg";
 
-    if (cloudinaryConfigured) {
-      let fileToUpload: File | Blob = item.file;
-      if (!isVideo) {
-        const webpBlob = await convertImageToWebP(item.file);
-        fileToUpload = new File([webpBlob], `${itemCaption}.webp`, {
-          type: "image/webp",
-        });
-        format = "webp";
-      }
-      publicId = generatePublicId(uploader, itemCaption);
-      const contextData = `uploader=${uploader}|title=${itemCaption}`;
-      const response = await uploadWithProgress(
-        fileToUpload,
-        publicId,
-        contextData,
-        fileType,
-        (progress) => updateItem(item.id, { progress }),
-      );
-      uploadUrl = response.secure_url;
-      publicId = response.public_id || publicId;
-    } else {
-      uploadUrl = await readAsDataUrl(item.file);
+    let fileToUpload: File | Blob = item.file;
+    if (!isVideo) {
+      const webpBlob = await convertImageToWebP(item.file);
+      fileToUpload = new File([webpBlob], `${itemCaption}.webp`, {
+        type: "image/webp",
+      });
     }
-
-    const newItem: UploadedItem = {
-      id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
-      imageName: itemCaption,
-      uploaderName: uploader,
-      uploadDate: new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-      cloudinaryUrl: uploadUrl,
-      format,
-      isCloudinary: cloudinaryConfigured,
+    publicId = generatePublicId(uploader, itemCaption);
+    const contextData = `uploader=${uploader}|title=${itemCaption}`;
+    await uploadWithProgress(
+      fileToUpload,
+      publicId,
+      contextData,
       fileType,
-      publicId: publicId || undefined,
-    };
-
-    setUploadedItems((current) => [newItem, ...current]);
+      (progress) => updateItem(item.id, { progress }),
+    );
     updateItem(item.id, { status: "success", progress: 100 });
   };
 
   const handleUpload = async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSubmitting.current) return;
+    if (!cloudinaryConfigured) {
+      setFormError("Cloudinary belum dikonfigurasi. Upload hanya tersedia melalui Cloudinary.");
+      return;
+    }
 
     const uploader = uploaderName.trim();
     if (!uploader) {
@@ -363,7 +308,7 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
       {!cloudinaryConfigured && (
         <div className="mb-4 p-3 bg-yellow-100 border-2 border-yellow-500 rounded text-xs">
           <p className="font-bold text-yellow-800">⚠️ Cloudinary not configured</p>
-          <p className="text-yellow-700 mt-1">Uploads will be stored locally in this browser.</p>
+          <p className="text-yellow-700 mt-1">Upload tidak dapat dijalankan sampai Cloudinary dikonfigurasi.</p>
         </div>
       )}
 
@@ -484,7 +429,7 @@ export function UploadGallery({ onUploadSuccess }: UploadGalleryProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="submit"
-              disabled={uploading || items.length === 0}
+              disabled={uploading || items.length === 0 || !cloudinaryConfigured}
               className="w-full nes-btn is-primary font-bold"
             >
               {uploading ? "UPLOADING..." : "UPLOAD FILE"}
