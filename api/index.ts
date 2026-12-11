@@ -179,7 +179,7 @@ app.post("/api/game/leaderboard", async (req, res) => {
 });
 
 // ─── GET ALL MEDIA (Images + Videos) ─────────────────────────────
-app.get("/api/media", async (req, res) => {
+app.get("/api/media", async (_req, res) => {
   try {
     const [imageResult, videoResult] = await Promise.all([
       getAllResources("image"),
@@ -306,7 +306,7 @@ app.delete("/api/media/:publicId(*)", async (req, res) => {
 });
 
 // ─── HEALTH CHECK ──────────────────────────────────────────────
-app.get("/api/health", (req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({
     status: "ok",
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "oh7wc75d",
@@ -315,7 +315,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.use("/api/*", (req, res) => {
+app.use("/api/*", (_req, res) => {
   res.status(404).json({ success: false, error: "API Route Not Found" });
 });
 
