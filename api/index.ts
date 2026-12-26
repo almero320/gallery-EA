@@ -102,25 +102,22 @@ async function ensureLeaderboardTable() {
   await leaderboardSchemaPromise;
 }
 
-async function getAllResources(resourceType: "image" | "video") {
-  const resources: any[] = [];
-  let nextCursor: string | undefined;
-
-  do {
-    const result = await cloudinary.api.resources({
-      type: "upload",
-      resource_type: resourceType,
-      max_results: 500,
-      tags: true,
-      context: true,
-      ...(nextCursor ? { next_cursor: nextCursor } : {}),
-    });
-
-    resources.push(...result.resources);
-    nextCursor = result.next_cursor || undefined;
-  } while (nextCursor);
-
-  return resources;
+async function getResourcesPage(
+  resourceType: "image" | "video",
+  nextCursor?: string,
+) {
+  const result = await cloudinary.api.resources({
+    type: "upload",
+    resource_type: resourceType,
+    max_results: 100,
+    tags: true,
+    context: true,
+    ...(nextCursor ? { next_cursor: nextCursor } : {}),
+  });
+  return {
+    resources: result.resources || [],
+    nextCursor: result.next_cursor || null,
+  };
 }
 
 app.get("/api/game/leaderboard", async (_req, res) => {
@@ -220,15 +217,30 @@ app.post("/api/game/leaderboard", async (req, res) => {
   }
 });
 
-// ─── GET ALL MEDIA (Images + Videos) ─────────────────────────────
-app.get("/api/media", async (_req, res) => {
+// ─── GET A PAGE OF MEDIA (Images + Videos) ─────────────────────────
+app.get("/api/media", async (req, res) => {
   try {
+    const includeImages = req.query.include_images !== "false";
+    const includeVideos = req.query.include_videos !== "false";
+    const imageCursor =
+      typeof req.query.image_cursor === "string"
+        ? req.query.image_cursor
+        : undefined;
+    const videoCursor =
+      typeof req.query.video_cursor === "string"
+        ? req.query.video_cursor
+        : undefined;
+
     const [imageResult, videoResult] = await Promise.all([
-      getAllResources("image"),
-      getAllResources("video"),
+      includeImages
+        ? getResourcesPage("image", imageCursor)
+        : Promise.resolve({ resources: [], nextCursor: null }),
+      includeVideos
+        ? getResourcesPage("video", videoCursor)
+        : Promise.resolve({ resources: [], nextCursor: null }),
     ]);
 
-    const images = imageResult.map((res: any) => ({
+    const images = imageResult.resources.map((res: any) => ({
       id: `img-${res.public_id}-${res.version}`,
       publicId: res.public_id,
       type: "image" as const,
@@ -243,6 +255,7 @@ app.get("/api/media", async (_req, res) => {
             year: "numeric",
           })
         : "",
+      createdAt: res.created_at || "",
       uploader: res.context?.custom?.uploader || "Cloudinary Upload",
       imageData: res.secure_url,
       fileType: "image" as const,
@@ -250,7 +263,7 @@ app.get("/api/media", async (_req, res) => {
       tags: res.tags || [],
     }));
 
-    const videos = videoResult.map((res: any) => ({
+    const videos = videoResult.resources.map((res: any) => ({
       id: `vid-${res.public_id}-${res.version}`,
       publicId: res.public_id,
       type: "video" as const,
@@ -265,6 +278,7 @@ app.get("/api/media", async (_req, res) => {
             year: "numeric",
           })
         : "",
+      createdAt: res.created_at || "",
       uploader: res.context?.custom?.uploader || "Cloudinary Upload",
       imageData: res.secure_url,
       fileType: "video" as const,
@@ -273,8 +287,8 @@ app.get("/api/media", async (_req, res) => {
     }));
 
     const all = [...images, ...videos].sort((a, b) => {
-      const dateA = a.date ? new Date(a.date).getTime() : 0;
-      const dateB = b.date ? new Date(b.date).getTime() : 0;
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return dateB - dateA;
     });
 
@@ -283,6 +297,10 @@ app.get("/api/media", async (_req, res) => {
       count: all.length,
       images: images.length,
       videos: videos.length,
+      nextCursors: {
+        image: imageResult.nextCursor,
+        video: videoResult.nextCursor,
+      },
       data: all,
     });
   } catch (error) {
@@ -292,6 +310,57 @@ app.get("/api/media", async (_req, res) => {
       error: error instanceof Error ? error.message : "Unknown error",
     });
   }
+});
+
+app.delete("/api/media", async (req, res) => {
+  const items = req.body?.items;
+  if (
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    items.length > 50 ||
+    items.some(
+      (item: any) =>
+        !item ||
+        typeof item.publicId !== "string" ||
+        !item.publicId.trim() ||
+        !["image", "video"].includes(item.resourceType),
+    )
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "Provide between 1 and 50 media items with a publicId and resourceType.",
+    });
+  }
+
+  const results = await Promise.all(
+    items.map(async (item: { publicId: string; resourceType: "image" | "video" }) => {
+      try {
+        const result = await cloudinary.uploader.destroy(item.publicId, {
+          resource_type: item.resourceType,
+        });
+        return {
+          publicId: item.publicId,
+          success: result.result === "ok",
+          error:
+            result.result === "ok"
+              ? undefined
+              : `Cloudinary returned ${result.result}.`,
+        };
+      } catch (error) {
+        console.error(`Failed to delete Cloudinary media ${item.publicId}:`, error);
+        return {
+          publicId: item.publicId,
+          success: false,
+          error: error instanceof Error ? error.message : "Cloudinary delete failed.",
+        };
+      }
+    }),
+  );
+
+  return res.json({
+    success: results.every((result) => result.success),
+    results,
+  });
 });
 
 // ─── DELETE MEDIA FROM CLOUDINARY ──────────────────────────────────
