@@ -706,6 +706,38 @@ export function CloudinaryMedia() {
           >
             LIST
           </button>
+        </div>
+      </div>
+
+      <section
+        aria-label="Gallery filters and selection"
+        className="mb-4 p-3 border-2 border-[#FF00FF] bg-white/80 flex flex-col gap-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-bold text-[#4B0082]">FILTER MEDIA TYPE</p>
+            <div className="flex flex-wrap gap-2">
+              {(["all", "image", "video"] as const).map((filterType) => (
+                <button
+                  key={filterType}
+                  type="button"
+                  onClick={() => {
+                    setFilter(filterType);
+                    setSelectedIds(new Set());
+                    lastSelectedIndexRef.current = null;
+                  }}
+                  className={`nes-btn text-xs px-3 py-2 ${filter === filterType ? "is-primary" : ""}`}
+                  aria-pressed={filter === filterType}
+                >
+                  {filterType === "all"
+                    ? "ALL MEDIA"
+                    : filterType === "image"
+                      ? "IMAGES ONLY"
+                      : "VIDEOS ONLY"}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -713,12 +745,13 @@ export function CloudinaryMedia() {
               setSelectedIds(new Set());
               lastSelectedIndexRef.current = null;
             }}
-            className={`nes-btn ${isSelecting ? "is-warning" : ""} text-xs`}
+            className={`nes-btn ${isSelecting ? "is-warning" : "is-primary"} text-xs px-3 py-2`}
+            aria-pressed={isSelecting}
           >
-            {isSelecting ? "DONE" : "SELECT"}
+            {isSelecting ? "EXIT SELECT MODE" : "SELECT ITEMS (BULK DELETE)"}
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Analytics info string */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[10px] text-[#4B0082] mb-3 bg-white/50 p-2 rounded border border-[#FF00FF]/30">
@@ -731,27 +764,6 @@ export function CloudinaryMedia() {
             ☁️ {mediaItems.filter((i) => i.source === "cloudinary").length}{" "}
             Cloudinary
           </span>
-        </div>
-        <div className="flex items-center gap-1">
-          {(["all", "image", "video"] as const).map((filterType) => (
-            <button
-              key={filterType}
-              type="button"
-              onClick={() => {
-                setFilter(filterType);
-                setSelectedIds(new Set());
-                lastSelectedIndexRef.current = null;
-              }}
-              className={`nes-btn text-[10px] px-2 py-1 ${filter === filterType ? "is-primary" : ""}`}
-              aria-pressed={filter === filterType}
-            >
-              {filterType === "all"
-                ? "ALL"
-                : filterType === "image"
-                  ? "IMAGES"
-                  : "VIDEOS"}
-            </button>
-          ))}
         </div>
       </div>
 
