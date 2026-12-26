@@ -33,13 +33,6 @@ To create an unsigned upload preset:
 4. Add the preset name to your `.env` file
 5. **Save** the `.env` file and restart the dev server so the new values load correctly.
 
-
-## AI Assistant Support
-
-This project includes AI coding rules for your selected AI assistant(s). The rules help AI assistants understand Cloudinary React SDK patterns, common errors, and best practices.
-
-**Try the AI Prompts**: Check out the "🤖 Try Asking Your AI Assistant" section in the app for ready-to-use Cloudinary prompts! Copy and paste them into your AI assistant to get started.
-
 ## Learn More
 
 - [Cloudinary React SDK Docs](https://cloudinary.com/documentation/react_integration)
