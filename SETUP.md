@@ -135,5 +135,3 @@ web-kenanganxiea/
 ```
 
 ---
-
-Enjoy your retro pixel museum! 🐱✨
