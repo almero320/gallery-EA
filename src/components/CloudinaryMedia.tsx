@@ -8,11 +8,22 @@ type MediaItem = {
   type: "image" | "video";
   title: string;
   date: string;
+  createdAt?: string;
   uploader: string;
   imageData?: string;
   fileType?: "image" | "video";
   source: "cloudinary";
   tags?: string[];
+};
+
+type MediaCursors = {
+  image: string | null;
+  video: string | null;
+};
+
+type MediaPage = {
+  items: MediaItem[];
+  nextCursors: MediaCursors;
 };
 
 const optimizeUrl = (url: string): string => {
@@ -21,13 +32,21 @@ const optimizeUrl = (url: string): string => {
 };
 
 async function fetchMediaFromAPI(
-  endpoint: string = "/api/media",
-): Promise<MediaItem[]> {
+  cursors: MediaCursors,
+  include: { image: boolean; video: boolean },
+): Promise<MediaPage> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 45000);
 
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const params = new URLSearchParams();
+    if (include.image && cursors.image) params.set("image_cursor", cursors.image);
+    if (include.video && cursors.video) params.set("video_cursor", cursors.video);
+    if (!include.image) params.set("include_images", "false");
+    if (!include.video) params.set("include_videos", "false");
+    const queryString = params.toString();
+    const query = queryString ? `?${queryString}` : "";
+    const response = await fetch(`${API_BASE_URL}/api/media${query}`, {
       method: "GET",
       headers: { "Content-Type": "application/json" },
       signal: controller.signal,
@@ -40,10 +59,16 @@ async function fetchMediaFromAPI(
       throw new Error(data?.error || "Media API returned an invalid response.");
     }
 
-    return data.data.map((item: any) => ({
-      ...item,
-      imageData: optimizeUrl(item.imageData || item.secure_url || ""),
-    }));
+    return {
+      items: data.data.map((item: any) => ({
+        ...item,
+        imageData: optimizeUrl(item.imageData || item.secure_url || ""),
+      })),
+      nextCursors: {
+        image: data.nextCursors?.image || null,
+        video: data.nextCursors?.video || null,
+      },
+    };
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -290,13 +315,21 @@ function usePinchZoom() {
 
 export function CloudinaryMedia() {
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [filter, setFilter] = useState<"all" | "image" | "video">("all");
   const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [apiConnected, setApiConnected] = useState(false);
   const lightboxZoom = usePinchZoom();
   const loadInProgressRef = useRef(false);
+  const cursorsRef = useRef<MediaCursors>({ image: null, video: null });
+  const resourceDoneRef = useRef({ image: false, video: false });
+  const lastSelectedIndexRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!selected) lightboxZoom.resetZoom();
@@ -324,36 +357,52 @@ export function CloudinaryMedia() {
     return false;
   }, []);
 
-  const loadAllMedia = useCallback(async () => {
+  const loadAllMedia = useCallback(async (reset = true, refreshHead = false) => {
     if (loadInProgressRef.current) return;
     loadInProgressRef.current = true;
     setIsLoading(true);
     setFetchError(null);
+    if (reset) {
+      cursorsRef.current = { image: null, video: null };
+      resourceDoneRef.current = { image: false, video: false };
+    }
     try {
       const isApiUp = await checkApiHealth();
       if (!isApiUp) {
         throw new Error(`Backend API offline at ${API_BASE_URL || window.location.origin}`);
       }
-      const apiItems = await fetchMediaFromAPI("/api/media");
+      const page = await fetchMediaFromAPI(
+        reset || refreshHead
+          ? { image: null, video: null }
+          : cursorsRef.current,
+        {
+          image: reset || refreshHead || !resourceDoneRef.current.image,
+          video: reset || refreshHead || !resourceDoneRef.current.video,
+        },
+      );
+      if (!refreshHead) {
+        cursorsRef.current = page.nextCursors;
+        resourceDoneRef.current = {
+          image: !page.nextCursors.image,
+          video: !page.nextCursors.video,
+        };
+        setHasMore(!!page.nextCursors.image || !!page.nextCursors.video);
+      }
 
-      const seen = new Set<string>();
-      const merged: MediaItem[] = [];
-
-      apiItems.forEach((item) => {
-        const key = item.publicId || item.imageData || "";
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(item);
-        }
+      setMediaItems((current) => {
+        const combined =
+          reset && !refreshHead ? page.items : [...current, ...page.items];
+        const unique = new Map<string, MediaItem>();
+        combined.forEach((item) => {
+          const key = item.publicId || item.imageData || String(item.id);
+          if (!unique.has(key)) unique.set(key, item);
+        });
+        return [...unique.values()].sort((a, b) => {
+          const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return dateB - dateA;
+        });
       });
-
-      merged.sort((a, b) => {
-        const dateA = a.date ? new Date(a.date).getTime() : 0;
-        const dateB = b.date ? new Date(b.date).getTime() : 0;
-        return dateB - dateA;
-      });
-
-      setMediaItems(merged);
     } catch (error) {
       console.error(error);
       setFetchError(
@@ -375,7 +424,7 @@ export function CloudinaryMedia() {
 
   useEffect(() => {
     const interval = setInterval(() => {
-      loadAllMedia();
+      loadAllMedia(false, true);
     }, 30000);
     return () => clearInterval(interval);
   }, [loadAllMedia]);
@@ -388,42 +437,96 @@ export function CloudinaryMedia() {
     );
     if (!confirmDelete) return;
 
-    try {
-      if (item.source === "cloudinary") {
-        if (!apiConnected) {
-          alert("Gagal menghapus: API Server sedang offline.");
-          return;
-        }
+    if (!apiConnected) {
+      alert("Gagal menghapus: API Server sedang offline.");
+      return;
+    }
 
-        const targetId = item.publicId || item.id;
-        const response = await fetch(
-          `${API_BASE_URL}/api/media/${encodeURIComponent(targetId)}`,
-          {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-          },
-        );
-
-        const resData = await response.json();
-        if (!response.ok || !resData.success) {
-          throw new Error(
-            resData.error || "Gagal menghapus asset dari server backend.",
-          );
-        }
-      }
-
+    setIsDeleting(true);
+    const result = await deleteMediaItems([item]);
+    setIsDeleting(false);
+    if (result.deleted.length > 0) {
+      if (selected && selected.id === item.id) setSelected(null);
       alert("Item berhasil dihapus! 🗑️");
+    } else {
+      alert(`Gagal menghapus: ${result.failed[0] || "Terjadi kesalahan"}`);
+    }
+  };
 
-      if (selected && selected.id === item.id) {
-        setSelected(null);
+  const deleteMediaItems = async (items: MediaItem[]) => {
+    const deleted: string[] = [];
+    const failed: string[] = [];
+    const batches = [];
+    for (let index = 0; index < items.length; index += 25) {
+      batches.push(items.slice(index, index + 25));
+    }
+
+    for (const batch of batches) {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/media`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: batch.map((item) => ({
+              publicId: item.publicId,
+              resourceType: isVideo(item) ? "video" : "image",
+            })),
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data.results)) {
+          throw new Error(data.error || "Bulk delete request failed.");
+        }
+
+        const succeeded = new Set<string>();
+        data.results.forEach((result: { publicId: string; success: boolean; error?: string }) => {
+          if (result.success) {
+            succeeded.add(result.publicId);
+            deleted.push(result.publicId);
+          } else {
+            failed.push(`${result.publicId}: ${result.error || "Delete failed."}`);
+          }
+        });
+        setMediaItems((current) =>
+          current.filter((item) => !item.publicId || !succeeded.has(item.publicId)),
+        );
+      } catch (error) {
+        console.error("Delete error:", error);
+        failed.push(
+          error instanceof Error ? error.message : "Delete request failed.",
+        );
       }
+    }
 
-      loadAllMedia();
-    } catch (error) {
-      console.error("Delete error:", error);
+    return { deleted, failed };
+  };
+
+  const handleBulkDelete = async () => {
+    const itemsToDelete = mediaItems.filter((item) =>
+      selectedIds.has(String(item.id)),
+    );
+    if (itemsToDelete.length === 0) return;
+    if (!window.confirm(`Hapus ${itemsToDelete.length} memori secara permanen?`)) {
+      return;
+    }
+    if (!apiConnected) {
+      alert("Gagal menghapus: API Server sedang offline.");
+      return;
+    }
+
+    setIsDeleting(true);
+    const result = await deleteMediaItems(itemsToDelete);
+    setIsDeleting(false);
+    setSelectedIds(new Set());
+    if (selected && result.deleted.includes(selected.publicId || "")) {
+      setSelected(null);
+    }
+    if (result.failed.length > 0) {
       alert(
-        `Gagal menghapus: ${error instanceof Error ? error.message : "Terjadi kesalahan"}`,
+        `${result.deleted.length} berhasil dihapus; ${result.failed.length} gagal. Contoh: ${result.failed[0]}`,
       );
+    } else {
+      alert(`${result.deleted.length} item berhasil dihapus! 🗑️`);
     }
   };
 
@@ -515,6 +618,57 @@ export function CloudinaryMedia() {
     return false;
   };
 
+  const visibleItems = mediaItems.filter((item) => {
+    if (filter === "image") return !isVideo(item);
+    if (filter === "video") return isVideo(item);
+    return true;
+  });
+
+  const toggleSelection = (item: MediaItem, extendRange = false) => {
+    const currentIndex = visibleItems.findIndex(
+      (visibleItem) => visibleItem.id === item.id,
+    );
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      const lastIndex = lastSelectedIndexRef.current;
+      if (
+        extendRange &&
+        lastIndex !== null &&
+        currentIndex >= 0 &&
+        lastIndex >= 0
+      ) {
+        const start = Math.min(lastIndex, currentIndex);
+        const end = Math.max(lastIndex, currentIndex);
+        visibleItems
+          .slice(start, end + 1)
+          .forEach((rangeItem) => next.add(String(rangeItem.id)));
+      } else {
+        const id = String(item.id);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+    lastSelectedIndexRef.current = currentIndex;
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIds((current) => {
+      const allVisibleSelected = visibleItems.every((item) =>
+        current.has(String(item.id)),
+      );
+      if (allVisibleSelected) {
+        const next = new Set(current);
+        visibleItems.forEach((item) => next.delete(String(item.id)));
+        return next;
+      }
+      return new Set([
+        ...current,
+        ...visibleItems.map((item) => String(item.id)),
+      ]);
+    });
+  };
+
   return (
     <div>
       {/* Upper Navigation controls */}
@@ -552,20 +706,84 @@ export function CloudinaryMedia() {
           >
             LIST
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSelecting((current) => !current);
+              setSelectedIds(new Set());
+              lastSelectedIndexRef.current = null;
+            }}
+            className={`nes-btn ${isSelecting ? "is-warning" : ""} text-xs`}
+          >
+            {isSelecting ? "DONE" : "SELECT"}
+          </button>
         </div>
       </div>
 
       {/* Analytics info string */}
-      <div className="flex items-center justify-between text-[10px] text-[#4B0082] mb-3 bg-white/50 p-2 rounded border border-[#FF00FF]/30">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[10px] text-[#4B0082] mb-3 bg-white/50 p-2 rounded border border-[#FF00FF]/30">
         <div className="flex items-center gap-2">
-          <span>📦 {mediaItems.length} items</span>
+          <span>
+            📦 {mediaItems.length} loaded items{hasMore ? " • more available" : ""}
+          </span>
           <span className="text-[#FF00FF]">|</span>
           <span>
             ☁️ {mediaItems.filter((i) => i.source === "cloudinary").length}{" "}
             Cloudinary
           </span>
         </div>
+        <div className="flex items-center gap-1">
+          {(["all", "image", "video"] as const).map((filterType) => (
+            <button
+              key={filterType}
+              type="button"
+              onClick={() => {
+                setFilter(filterType);
+                setSelectedIds(new Set());
+                lastSelectedIndexRef.current = null;
+              }}
+              className={`nes-btn text-[10px] px-2 py-1 ${filter === filterType ? "is-primary" : ""}`}
+              aria-pressed={filter === filterType}
+            >
+              {filterType === "all"
+                ? "ALL"
+                : filterType === "image"
+                  ? "IMAGES"
+                  : "VIDEOS"}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {isSelecting && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 p-2 border-2 border-[#C44BFF] bg-white">
+          <button
+            type="button"
+            onClick={selectAllVisible}
+            className="nes-btn text-xs"
+            disabled={visibleItems.length === 0 || isDeleting}
+          >
+            {visibleItems.length > 0 &&
+            visibleItems.every((item) => selectedIds.has(String(item.id)))
+              ? "DESELECT VISIBLE"
+              : "SELECT VISIBLE"}
+          </button>
+          <span className="text-xs font-bold text-[#4B0082]">
+            {selectedIds.size} selected
+          </span>
+          <button
+            type="button"
+            onClick={handleBulkDelete}
+            className="nes-btn is-error text-xs"
+            disabled={selectedIds.size === 0 || isDeleting}
+          >
+            {isDeleting ? "DELETING..." : "DELETE SELECTED"}
+          </button>
+          <span className="text-[10px] text-gray-600">
+            Shift-click cards to select a range.
+          </span>
+        </div>
+      )}
 
       {fetchError && (
         <div className="mb-4 p-3 bg-yellow-100 border-2 border-yellow-500 rounded text-xs text-yellow-800 flex flex-wrap items-center justify-between gap-2">
@@ -597,7 +815,7 @@ export function CloudinaryMedia() {
       )}
 
       {/* Primary Grid Layout */}
-      {mediaItems.length > 0 ? (
+      {mediaItems.length > 0 && visibleItems.length > 0 ? (
         <div
           className={
             view === "grid"
@@ -605,19 +823,39 @@ export function CloudinaryMedia() {
               : "space-y-4"
           }
         >
-          {mediaItems.map((item) => (
+          {visibleItems.map((item) => (
             <div
               key={item.id}
-              onClick={() => setSelected(item)}
-              className="group relative cursor-pointer bg-white border-4 border-[#FF00FF] hover:border-[#C44BFF] transition-all rounded-lg overflow-hidden hover:scale-[1.02]"
+              onClick={(event) => {
+                if (isSelecting) toggleSelection(item, event.shiftKey);
+                else setSelected(item);
+              }}
+              className={`group relative cursor-pointer bg-white border-4 ${selectedIds.has(String(item.id)) && isSelecting ? "border-[#00A000]" : "border-[#FF00FF]"} hover:border-[#C44BFF] transition-all rounded-lg overflow-hidden hover:scale-[1.02]`}
             >
-              <button
-                onClick={(e) => handleDelete(e, item)}
-                className="absolute top-2 left-2 z-10 bg-red-600 text-white p-1.5 rounded-md hover:bg-red-700 active:scale-95 transition-all text-xs opacity-0 group-hover:opacity-100 flex items-center justify-center shadow-md border border-white"
-                title="Hapus Momen"
-              >
-                🗑️
-              </button>
+              {isSelecting ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleSelection(item, event.shiftKey);
+                  }}
+                  className="absolute top-2 left-2 z-10 w-7 h-7 bg-white border-2 border-[#4B0082] rounded flex items-center justify-center text-sm"
+                  aria-label={`${selectedIds.has(String(item.id)) ? "Deselect" : "Select"} ${item.title}`}
+                  aria-pressed={selectedIds.has(String(item.id))}
+                >
+                  {selectedIds.has(String(item.id)) ? "✓" : ""}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => handleDelete(e, item)}
+                  disabled={isDeleting}
+                  className="absolute top-2 left-2 z-10 bg-red-600 text-white p-1.5 rounded-md hover:bg-red-700 active:scale-95 transition-all text-xs opacity-0 group-hover:opacity-100 flex items-center justify-center shadow-md border border-white disabled:opacity-50"
+                  title="Hapus Momen"
+                >
+                  🗑️
+                </button>
+              )}
 
               <div className="relative aspect-video">
                 {isVideo(item) ? (
@@ -671,6 +909,24 @@ export function CloudinaryMedia() {
           ))}
         </div>
       ) : null}
+
+      {mediaItems.length > 0 && visibleItems.length === 0 && (
+        <div className="py-8 text-center text-[#4B0082]">
+          No {filter === "image" ? "images" : "videos"} found in the loaded gallery.
+        </div>
+      )}
+      {hasMore && (
+        <div className="flex justify-center py-6">
+          <button
+            type="button"
+            onClick={() => loadAllMedia(false)}
+            disabled={isLoading}
+            className="nes-btn is-primary text-xs"
+          >
+            {isLoading ? "LOADING..." : "LOAD MORE"}
+          </button>
+        </div>
+      )}
 
       {/* Lightbox Section */}
       <AnimatePresence>
